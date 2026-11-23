@@ -3,11 +3,16 @@ package client;
 import java.io.File;
 import java.lang.management.ManagementFactory;
 import java.net.UnknownHostException;
-import java.util.HashMap;
+import oshi.SystemInfo;
+import oshi.hardware.GlobalMemory;
+import oshi.hardware.HardwareAbstractionLayer;
 import java.util.Map;
 import java.util.UUID;
 import java.net.InetAddress;
 import com.sun.management.OperatingSystemMXBean;
+import java.util.logging.Logger;
+import java.util.logging.Level;
+
 /**
  * 
  * MetricsCollector
@@ -28,6 +33,7 @@ import com.sun.management.OperatingSystemMXBean;
 
 public class MetricsCollector {
     private OperatingSystemMXBean osParam;
+    private static final Logger LOG = Logger.getLogger(MetricsCollector.class.getName());
 
     public MetricsCollector(){
         osParam = (OperatingSystemMXBean) ManagementFactory.getOperatingSystemMXBean();
@@ -38,7 +44,7 @@ public class MetricsCollector {
 
         Map<String, Object> ram = collectRAM();
         Map<String, Object> disk = collectDiskMemory();
-
+        LOG.fine("Успешный сбор метрик");
         return  Map.of("id", UUID.randomUUID().toString(), 
         "hostname", getHostname(), 
         "cpuPercent", collectСpu(),
@@ -51,25 +57,23 @@ public class MetricsCollector {
     }
 
     public double collectСpu(){
-         
-        osParam.getCpuLoad();
-
         double cpuLoadPercentage = osParam.getCpuLoad() * 100;
         return cpuLoadPercentage;
     }
 
     public Map<String, Object> collectRAM(){
 
-        long totalRamBytes = osParam.getTotalMemorySize(); //Максимум RAM
-        long freeRamBytes = osParam.getFreeMemorySize(); // Свободный RAM
-        long usedRamBytes = totalRamBytes - freeRamBytes;
-        
-        long totalRamMb = totalRamBytes/(1024 * 1024);
-        long usedRamMb = usedRamBytes/(1024*1024);
-        
-        double ramLoadPercent = totalRamMb > 0 ? (double) (usedRamMb * 100)/totalRamMb : 0;
+        SystemInfo si = new SystemInfo();
+        HardwareAbstractionLayer hal = si.getHardware();
+        GlobalMemory memory = hal.getMemory();
+        double totalRamMB = memory.getTotal() / 1024 / 1024; 
+        double availableRamMB = memory.getAvailable()/ 1024 / 1024; 
 
-        return Map.of("ramTotalMb", totalRamMb, "ramUsedMb", usedRamMb, "ramLoadPercent", ramLoadPercent);
+        double ramLoadPercent = totalRamMB > 0 ? (double) (availableRamMB * 100)/totalRamMB : 0;
+
+        LOG.fine("Успешный сбор метрик RAM");
+
+        return Map.of("ramTotalMb", totalRamMB, "ramUsedMb", availableRamMB, "ramLoadPercent", ramLoadPercent);
     }
 
     public Map<String, Object> collectDiskMemory(){
@@ -89,7 +93,7 @@ public class MetricsCollector {
         double totalMb = totalBytes/(1024 * 1024);
         double usedMb = usedBytes/(1024 * 1024);
         double usedPercentage = totalMb > 0 ? (double)(usedMb * 100)/totalMb : 0;
-
+        LOG.fine("Успешный сбор метрик для памяти жёсткого диска");
         return Map.of("diskTotalMB",totalMb, "diskUsedMB", usedMb, "diskPercent", usedPercentage);
     }
 
