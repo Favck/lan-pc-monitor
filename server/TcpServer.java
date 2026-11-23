@@ -7,16 +7,19 @@ import java.io.InputStreamReader;
 import java.io.OutputStreamWriter;
 import java.net.ServerSocket;
 import java.net.Socket;
+import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
 
 public class TcpServer {
     private int port;
     private static final Logger LOG = Logger.getLogger(TcpServer.class.getName());
-
+    private final ObjectMapper mapper = new ObjectMapper();
 
     public TcpServer(int port){
         this.port = port;
@@ -50,12 +53,17 @@ public class TcpServer {
             BufferedWriter out = new BufferedWriter(new OutputStreamWriter(socket.getOutputStream()));
 
             String request = in.readLine();
-            System.out.println(request);
-
-            out.write("PONG");
+            try{
+                Map<String, Object> metrics = mapper.readValue(request, new TypeReference<Map<String, Object>>() {});
+                LOG.fine("Успешное преобразование данных от клиента");
+                out.write("OK");
+                LOG.info("Сервер успешно обработал клиента");
+            }catch(Exception e){
+                out.write("ERROR");
+                LOG.log(Level.SEVERE, "Ошибка при чтении метрик.", e);
+            }
             out.newLine();
             out.flush();
-            LOG.info("Сервер успешно обработал клиента");
 
         }catch(IOException e){
             LOG.log(Level.SEVERE, "Ошибка сервера при работае с клиентом", e);
