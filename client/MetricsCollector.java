@@ -27,7 +27,7 @@ import java.util.logging.Level;
   "ramLoadPercent": 50,
   "diskUsedMB": 200000,
   "diskTotalMB": 500000,
-  "diskPercent": 50.
+  "diskPercent": 50
     }
  */
 
