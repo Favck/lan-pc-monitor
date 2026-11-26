@@ -17,12 +17,20 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 public class TcpServer {
+    //TODO: 
+    // RAM в процентах null летит!
+
+    
     private int port;
     private static final Logger LOG = Logger.getLogger(TcpServer.class.getName());
     private final ObjectMapper mapper = new ObjectMapper();
+    private DataBaseManager managerBd;
 
-    public TcpServer(int port){
+
+
+    public TcpServer(int port, DataBaseManager bd){
         this.port = port;
+        this.managerBd = bd;
     }
 
     public void start() throws IOException{
@@ -50,23 +58,50 @@ public class TcpServer {
         try(socket){
             BufferedReader in = new BufferedReader(new InputStreamReader(socket.getInputStream()));
 
-            BufferedWriter out = new BufferedWriter(new OutputStreamWriter(socket.getOutputStream()));
+            // BufferedWriter out = new BufferedWriter(new OutputStreamWriter(socket.getOutputStream()));
 
-            String request = in.readLine();
+            String request;
+            while ((request = in.readLine()) != null) {
+                
+            
             try{
-                Map<String, Object> metrics = mapper.readValue(request, new TypeReference<Map<String, Object>>() {});
+                Map<String, Object> data = mapper.readValue(request, new TypeReference<Map<String, Object>>() {});
                 LOG.fine("Успешное преобразование данных от клиента");
-                out.write("OK");
+
+                switch ((String)data.get("type")) {
+                    case "METRICS":
+                        handleMetric(data); 
+                        LOG.info("Успешное добавление метрик");
+                        break;
+                    case "REGISTER": 
+                        handleRegister(data);
+                        LOG.info("Успешное добавление компьютера");
+                        break;
+                }
+
+
+                // out.write("OK");
                 LOG.info("Сервер успешно обработал клиента");
             }catch(Exception e){
-                out.write("ERROR");
+                // out.write("ERROR");
                 LOG.log(Level.SEVERE, "Ошибка при чтении метрик.", e);
             }
-            out.newLine();
-            out.flush();
+            // out.newLine();
+            // out.flush();
+            }
 
         }catch(IOException e){
             LOG.log(Level.SEVERE, "Ошибка сервера при работае с клиентом", e);
         }
+    }
+
+
+    public void handleMetric(Map<String, Object> data){
+        managerBd.addMetrics(data);
+        //Отправка на WEB
+    }
+
+    public void handleRegister(Map<String, Object> data){
+        managerBd.addComputer(data);
     }
 }

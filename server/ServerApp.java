@@ -15,23 +15,9 @@ public class ServerApp {
 
     private static final Logger SERVER_LOG = Logger.getLogger("server");
     public static void main(String[] args) {
-        DataBaseManager bd = new DataBaseManager("","","");
-        bd.initTable();
-        Map<String, Object> mape = Map.of(
-        "id", UUID.fromString("550e8400-e29b-41d4-a716-446655440000"),
-        "hostname", "Nikita-MacBook",
-        "cpuPercent", 23.4,
-        "ramUsedMB", 8000.0,
-        "ramTotalMB", 16000.0,
-        "ramLoadPercent", 50.0,
-        "diskUsedMB", 20000.0,
-        "diskTotalMB", 500000.0,
-        "diskPercent", 50.0
-        );
-        bd.addComputer(mape);
-        bd.addMetrics(mape);
+        DataBaseManager bd = new DataBaseManager("jdbc:postgresql://localhost:5432/postgres", "nikitagarkusa", "1545");
 
-        TcpServer server = new TcpServer(8000);
+        TcpServer server = new TcpServer(8000, bd);
         try{
             configureLogging();
             server.start();
@@ -41,6 +27,7 @@ public class ServerApp {
     }
 
     private static void configureLogging() throws IOException{
+        //TODO: Разделить логи на файлы
         Files.createDirectories(Path.of("logs"));
         FileHandler file = new FileHandler("logs/server-%g.log", 1_000_000, 3, true);
         file.setEncoding("UTF-8");

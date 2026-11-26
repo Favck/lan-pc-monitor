@@ -5,7 +5,9 @@ import java.sql.DriverManager;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.sql.Types;
 import java.util.Map;
+import java.util.UUID;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -23,12 +25,15 @@ public class DataBaseManager {
         this.password = url;
     }
 
+
     public void addComputer(Map<String, Object> map){
         String sql = """
         INSERT INTO computers( 
             id,
-            hostname) 
-        VALUES(?,?);
+            hostname,
+            display_name,
+            mac_addres) 
+        VALUES(?,?,?,?);
         """;
 
         if(map.isEmpty() || map == null){
@@ -37,9 +42,10 @@ public class DataBaseManager {
 
         try (Connection conn = DriverManager.getConnection(url, user, password);
             PreparedStatement pstmt = conn.prepareStatement(sql)) {
-            pstmt.setObject(1, map.get("id"));
-            pstmt.setString(2, String.valueOf(map.get("hostname")));
-                
+            pstmt.setObject(1, UUID.fromString((String) map.get("id")));
+            pstmt.setString(2, (String) map.get("hostname"));
+            pstmt.setString(3, (String) map.get("display_name"));
+            pstmt.setObject(4, map.get("mac_addres"), Types.OTHER);
             pstmt.executeUpdate();
             LOG.info("Успешное добавление компьютера");
         } catch (SQLException e) {
@@ -76,7 +82,7 @@ public class DataBaseManager {
                 "diskTotalMB", "diskPercent"};
 
 
-                pstmt.setObject(1,metrics.get("id"));
+                pstmt.setObject(1, UUID.fromString((String) metrics.get("id")));
                 
                 for(int i = 0; i<keys.length; i++){
                     Object val = metrics.get(keys[i]);

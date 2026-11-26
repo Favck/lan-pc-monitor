@@ -14,22 +14,23 @@ public class AgentApp {
     private static final Logger AGENT_LOG = Logger.getLogger("client");
     public static void main(String[] args) {
         ServerClient client = new ServerClient(8000);
-        try{
-            configureLogging();
-            client.send();
-        }catch(Exception e){
-            e.printStackTrace();
-            
-        }
+        configureLogging();
+        client.start();
     }
     
-    private static void configureLogging() throws IOException{
-        Files.createDirectories(Path.of("logs"));
-        FileHandler file = new FileHandler("logs/agent-%g.log", 1_000_000, 3, true);
-        file.setEncoding("UTF-8");
-        file.setFormatter(new SimpleFormatter());
-        file.setLevel(Level.INFO);
+    private static void configureLogging(){
+        try{
+            Files.createDirectories(Path.of("logs"));
+            FileHandler file = new FileHandler("logs/agent-%g.log", 1_000_000, 3, true);
+            file.setEncoding("UTF-8");
+            file.setFormatter(new SimpleFormatter());
+            file.setLevel(Level.INFO);
 
-        AGENT_LOG.addHandler(file);
+            AGENT_LOG.addHandler(file);
+        }catch(IOException | SecurityException e){
+            AGENT_LOG.warning("Ошибка конфигурации логгера " + e.getMessage());
+        }
+
+        
     }
 }

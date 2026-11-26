@@ -45,8 +45,8 @@ public class MetricsCollector {
         Map<String, Object> ram = collectRAM();
         Map<String, Object> disk = collectDiskMemory();
         LOG.fine("Успешный сбор метрик");
-        return  Map.of("id", UUID.randomUUID().toString(), 
-        "hostname", getHostname(), 
+        return  Map.of(
+        "type", "METRICS",
         "cpuPercent", collectСpu(),
         "ramUsedMB", ram.get("ramUsedMb"), 
         "ramTotalMB", ram.get("ramTotalMb"),
@@ -66,14 +66,15 @@ public class MetricsCollector {
         SystemInfo si = new SystemInfo();
         HardwareAbstractionLayer hal = si.getHardware();
         GlobalMemory memory = hal.getMemory();
-        double totalRamMB = memory.getTotal() / 1024 / 1024; 
-        double availableRamMB = memory.getAvailable()/ 1024 / 1024; 
-
-        double ramLoadPercent = totalRamMB > 0 ? (double) (availableRamMB * 100)/totalRamMB : 0;
+        double totalRamMB = memory.getTotal() / 1024.0 / 1024.0; 
+        double availableRamMB = memory.getAvailable()/ 1024.0 / 1024.0; 
+        
+        double usedRam = totalRamMB-availableRamMB;
+        double ramLoadPercent = totalRamMB > 0 ? (usedRam * 100.0)/totalRamMB : 0;
 
         LOG.fine("Успешный сбор метрик RAM");
 
-        return Map.of("ramTotalMb", totalRamMB, "ramUsedMb", availableRamMB, "ramLoadPercent", ramLoadPercent);
+        return Map.of("ramTotalMb", totalRamMB, "ramUsedMb", usedRam, "ramLoadPercent", ramLoadPercent);
     }
 
     public Map<String, Object> collectDiskMemory(){
@@ -97,11 +98,4 @@ public class MetricsCollector {
         return Map.of("diskTotalMB",totalMb, "diskUsedMB", usedMb, "diskPercent", usedPercentage);
     }
 
-    public String getHostname(){
-        try{
-            return  InetAddress.getLocalHost().getHostName();
-        }catch(UnknownHostException e){
-            return  "uncknown-host";
-        }
-    }
 }
