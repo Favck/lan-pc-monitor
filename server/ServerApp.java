@@ -18,6 +18,8 @@ public class ServerApp {
         DataBaseManager bd = new DataBaseManager("jdbc:postgresql://localhost:5432/postgres", "nikitagarkusa", "1545");
 
         TcpServer server = new TcpServer(8000, bd);
+        WebServer web = new WebServer(server);
+        web.start();
         try{
             configureLogging();
             server.start();

@@ -49,7 +49,7 @@ public class DataBaseManager {
             pstmt.executeUpdate();
             LOG.info("Успешное добавление компьютера");
         } catch (SQLException e) {
-            LOG.log(Level.SEVERE, "Ошибка добавления компьютера в бд", e);
+            LOG.log(Level.SEVERE, "Ошибка добавления компьютера в бд или UUID уже есть", e);
         }
     }
 

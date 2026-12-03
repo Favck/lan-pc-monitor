@@ -50,7 +50,7 @@ public class MetricsCollector {
         "cpuPercent", collectСpu(),
         "ramUsedMB", ram.get("ramUsedMb"), 
         "ramTotalMB", ram.get("ramTotalMb"),
-        "ramLoadMB", ram.get("ramLoadPercent"),
+        "ramLoadPercent", ram.get("ramLoadPercent"),
         "diskUsedMB",disk.get("diskUsedMB"),
         "diskTotalMB", disk.get("diskTotalMB"), 
         "diskPercent", disk.get("diskPercent"));
@@ -71,7 +71,6 @@ public class MetricsCollector {
         
         double usedRam = totalRamMB-availableRamMB;
         double ramLoadPercent = totalRamMB > 0 ? (usedRam * 100.0)/totalRamMB : 0;
-
         LOG.fine("Успешный сбор метрик RAM");
 
         return Map.of("ramTotalMb", totalRamMB, "ramUsedMb", usedRam, "ramLoadPercent", ramLoadPercent);

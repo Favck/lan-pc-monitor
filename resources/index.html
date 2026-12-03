@@ -1,0 +1,201 @@
+
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>LAN Monitor</title>
+
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: Arial, sans-serif;
+            background: #0f172a;
+            color: #f1f5f9;
+            margin: 0;
+            padding: 40px;
+        }
+
+        h1 {
+            margin-bottom: 8px;
+        }
+
+        .subtitle {
+            color: #94a3b8;
+            margin-bottom: 30px;
+        }
+
+        #computers {
+            display: grid;
+            grid-template-columns: repeat(
+                auto-fit, minmax(min(100%, 340px), 1fr)
+            );
+            gap: 20px;
+        }
+
+        .computer {
+            background: #1e293b;
+            border: 1px solid #334155;
+            border-radius: 16px;
+            padding: 24px;
+        }
+
+        .display-name {
+            font-size: 24px;
+            margin: 0 0 8px;
+        }
+
+        .hostname {
+            color: #94a3b8;
+        }
+
+        .info {
+            font-size: 13px;
+            color: #94a3b8;
+            overflow-wrap: anywhere;
+        }
+
+        .metrics {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 12px;
+            margin-top: 24px;
+            padding-top: 20px;
+            border-top: 1px solid #334155;
+        }
+
+        .metric {
+            background: #0f172a;
+            padding: 15px;
+            border-radius: 10px;
+        }
+
+        .metric-label {
+            font-size: 12px;
+            color: #94a3b8;
+        }
+
+        .metric-value {
+            font-size: 26px;
+            margin: 12px 0;
+        }
+
+        .progress {
+            height: 5px;
+            background: #334155;
+            border-radius: 5px;
+        }
+    </style>
+</head>
+
+<body>
+
+    <h1>LAN Monitor</h1>
+
+    <p class="subtitle" id="status">
+        Загрузка компьютеров...
+    </p>
+
+    <div id="computers"></div>
+
+    <template id="computer-template">
+
+        <div class="computer">
+
+            <h2 class="display-name"></h2>
+
+            <p class="hostname"></p>
+
+            <p class="info mac-address"></p>
+            <p class="info uuid"></p>
+
+            <div class="metrics">
+
+                <div class="metric">
+                    <div class="metric-label">CPU</div>
+                    <div class="metric-value cpu">— %</div>
+                    <div class="progress"></div>
+                </div>
+
+                <div class="metric">
+                    <div class="metric-label">RAM</div>
+                    <div class="metric-value ram">— %</div>
+                    <div class="progress"></div>
+                </div>
+
+                <div class="metric">
+                    <div class="metric-label">DISK</div>
+                    <div class="metric-value disk">— %</div>
+                    <div class="progress"></div>
+                </div>
+
+            </div>
+
+        </div>
+
+    </template>
+
+    <script>
+
+        async function loadComputers() {
+
+            const response = await fetch("/api/computers");
+
+            if (!response.ok) {
+                throw new Error("HTTP " + response.status);
+            }
+
+            const data = await response.json();
+
+            const computers = Array.isArray(data)
+                ? data
+                : Object.values(data);
+
+            const container = document.getElementById("computers");
+            const template = document.getElementById("computer-template");
+
+            container.innerHTML = "";
+
+            for (const computer of computers) {
+
+                const card = template.content.cloneNode(true);
+
+                card.querySelector(".display-name").textContent =
+                    computer.display_name;
+
+                card.querySelector(".hostname").textContent =
+                    computer.hostname;
+
+                card.querySelector(".mac-address").textContent =
+                    "MAC: " + computer.mac_address;
+
+                card.querySelector(".uuid").textContent =
+                    "UUID: " + computer.id;
+
+                container.appendChild(card);
+            }
+
+            document.getElementById("status").textContent =
+                "Зарегистрированные компьютеры: " + computers.length;
+        }
+
+        async function update() {
+            try {
+                await loadComputers();
+            } catch (error) {
+                document.getElementById("status").textContent =
+                    "Ошибка получения данных";
+            }
+        }
+
+        update();
+
+        setInterval(update, 5000);
+
+    </script>
+
+</body>
+</html>

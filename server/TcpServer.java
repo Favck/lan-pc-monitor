@@ -8,6 +8,8 @@ import java.io.OutputStreamWriter;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.logging.Level;
@@ -17,15 +19,13 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 public class TcpServer {
-    //TODO: 
-    // RAM в процентах null летит!
-
     
     private int port;
     private static final Logger LOG = Logger.getLogger(TcpServer.class.getName());
     private final ObjectMapper mapper = new ObjectMapper();
     private DataBaseManager managerBd;
-
+    private final Map<UUID, Map<String, Object>> latestMetrics = new ConcurrentHashMap<>();
+    private final Map<UUID, Map<String, Object>> computers = new ConcurrentHashMap<>();
 
 
     public TcpServer(int port, DataBaseManager bd){
@@ -98,10 +98,21 @@ public class TcpServer {
 
     public void handleMetric(Map<String, Object> data){
         managerBd.addMetrics(data);
+        latestMetrics.put(UUID.fromString((String) data.get("id")), data);
         //Отправка на WEB
     }
 
     public void handleRegister(Map<String, Object> data){
         managerBd.addComputer(data);
+        computers.put(UUID.fromString((String) data.get("id")), data);
     }
+
+    public Map<UUID, Map<String, Object>> getComputers() {
+        return computers;
+    }
+
+    public Map<UUID, Map<String, Object>> getLatestMetrics() {
+        return latestMetrics;
+    }
+
 }

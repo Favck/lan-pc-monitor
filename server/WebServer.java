@@ -1,0 +1,66 @@
+package server;
+
+import java.io.File;
+import java.io.IOException;
+import java.io.InputStream;
+import java.net.InetSocketAddress;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.logging.Level;
+import java.util.logging.Logger;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.sun.net.httpserver.HttpServer;
+
+public class WebServer {
+    private TcpServer tcp;
+    ObjectMapper mapper = new ObjectMapper();
+    private static final Logger LOG = Logger.getLogger(WebServer.class.getName());
+    public WebServer(TcpServer tcp){
+        this.tcp = tcp;
+    }
+
+    public void start(){
+        try{
+        HttpServer server = HttpServer.create(new InetSocketAddress(8080), 0);
+
+        server.createContext("/", exchange -> {
+
+            InputStream input = getClass().getResourceAsStream("/index.html");
+            if (input == null) {
+                exchange.sendResponseHeaders(404, -1);
+                exchange.close();
+                return;
+            }
+
+            byte[] data;
+            try (input) {
+                    data = input.readAllBytes();
+            }
+            exchange.getResponseHeaders().set("Content-Type", "text/html; charset=UTF-8");
+
+            exchange.sendResponseHeaders(200, data.length);
+            exchange.getResponseBody().write(data);
+            exchange.close();
+
+        });
+        
+        server.createContext("/api/computers", exchange -> {
+
+
+
+            byte[] data = mapper.writeValueAsBytes(tcp.getComputers());
+
+            exchange.getResponseHeaders().set(
+                    "Content-Type", "application/json"
+            );
+
+            exchange.sendResponseHeaders(200, data.length);
+            exchange.getResponseBody().write(data);
+            exchange.close();
+        });
+        server.start();
+        }catch(IOException e){
+            LOG.log(Level.SEVERE, "Ошибка запуска HTTP-сервера", e);
+        }
+    }
+}
