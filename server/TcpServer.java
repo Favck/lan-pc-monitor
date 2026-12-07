@@ -7,6 +7,7 @@ import java.io.InputStreamReader;
 import java.io.OutputStreamWriter;
 import java.net.ServerSocket;
 import java.net.Socket;
+import java.sql.SQLException;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -99,13 +100,18 @@ public class TcpServer {
     public void handleMetric(Map<String, Object> data){
         managerBd.addMetrics(data);
         latestMetrics.put(UUID.fromString((String) data.get("id")), data);
-        //Отправка на WEB
     }
 
     public void handleRegister(Map<String, Object> data){
-        managerBd.addComputer(data);
-        computers.put(UUID.fromString((String) data.get("id")), data);
+        try{
+            String displayName = managerBd.addComputer(data);
+            data.put("display_name", displayName);
+            computers.put(UUID.fromString((String) data.get("id")), data);
+        }catch(SQLException e){
+            LOG.log(Level.SEVERE, "Ошибка при добавлении компьютера", e);
+        }
     }
+            
 
     public Map<UUID, Map<String, Object>> getComputers() {
         return computers;

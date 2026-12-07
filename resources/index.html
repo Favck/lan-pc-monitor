@@ -13,80 +13,160 @@
 
         body {
             font-family: Arial, sans-serif;
-            background: #0f172a;
-            color: #f1f5f9;
+            background: #fff;
+            color: #111;
             margin: 0;
-            padding: 40px;
+            padding: clamp(16px, 5vw, 48px);
         }
 
         h1 {
-            margin-bottom: 8px;
+            border-left: 5px solid #c91b29;
+            padding-left: 14px;
+            margin: 0 0 12px;
         }
 
         .subtitle {
-            color: #94a3b8;
-            margin-bottom: 30px;
+            margin: 0 0 30px;
         }
 
         #computers {
             display: grid;
             grid-template-columns: repeat(
-                auto-fit, minmax(min(100%, 340px), 1fr)
+                auto-fill, minmax(0, min(100%, 340px))
             );
-            gap: 20px;
+            align-items: start;
+            gap: 14px;
         }
 
         .computer {
-            background: #1e293b;
-            border: 1px solid #334155;
-            border-radius: 16px;
-            padding: 24px;
+            background: #fff;
+            border: 1px solid #ddd;
+            border-top: 3px solid #c91b29;
+            border-radius: 12px;
+            padding: 14px;
+        }
+
+        .computer-title {
+            font-size: 20px;
+            margin: 0 0 6px;
         }
 
         .display-name {
-            font-size: 24px;
-            margin: 0 0 8px;
+            padding: 0;
+            border: 0;
+            background: transparent;
+            color: inherit;
+            font: inherit;
+            text-align: left;
+            cursor: pointer;
         }
 
-        .hostname {
-            color: #94a3b8;
+        .display-name:hover {
+            text-decoration: underline;
+            text-decoration-color: #c91b29;
+            text-underline-offset: 3px;
+        }
+
+        .display-name:focus-visible {
+            outline: 2px solid #c91b29;
+            outline-offset: 3px;
+        }
+
+        .display-name,
+        .hostname,
+        .info {
+            overflow-wrap: anywhere;
         }
 
         .info {
             font-size: 13px;
-            color: #94a3b8;
-            overflow-wrap: anywhere;
+        }
+
+        .computer p {
+            margin: 6px 0;
+        }
+
+        .name-form input {
+            width: 100%;
+            font-size: 20px;
+            font-weight: bold;
+        }
+
+        .name-controls {
+            display: flex;
+            gap: 6px;
+            margin-top: 4px;
+        }
+
+        .name-form input,
+        .name-controls button {
+            color: inherit;
+            background: #fff;
+            border: 1px solid #999;
+            border-radius: 6px;
+            padding: 4px 7px;
+        }
+
+        .name-controls button {
+            font: inherit;
+            font-size: 13px;
+            cursor: pointer;
+        }
+
+        .name-controls button[type="submit"] {
+            border-color: #c91b29;
+        }
+
+        .name-controls button:disabled {
+            cursor: wait;
+        }
+
+        .name-status {
+            font-size: 13px;
+        }
+
+        .name-status:empty {
+            margin: 0;
         }
 
         .metrics {
             display: grid;
-            grid-template-columns: repeat(3, 1fr);
-            gap: 12px;
-            margin-top: 24px;
-            padding-top: 20px;
-            border-top: 1px solid #334155;
+            grid-template-columns: repeat(auto-fit, minmax(75px, 1fr));
+            gap: 8px;
+            margin-top: 12px;
+            padding-top: 12px;
+            border-top: 1px solid #ddd;
         }
 
         .metric {
-            background: #0f172a;
-            padding: 15px;
-            border-radius: 10px;
+            background: #f5f5f5;
+            padding: 10px;
+            border-radius: 8px;
         }
 
         .metric-label {
             font-size: 12px;
-            color: #94a3b8;
+            font-weight: bold;
         }
 
         .metric-value {
-            font-size: 26px;
-            margin: 12px 0;
+            font-size: 20px;
+            font-variant-numeric: tabular-nums;
+            margin: 8px 0;
         }
 
         .progress {
             height: 5px;
-            background: #334155;
+            background: #ddd;
             border-radius: 5px;
+            overflow: hidden;
+        }
+
+        .progress-fill {
+            display: block;
+            width: 0;
+            height: 100%;
+            background: #c91b29;
         }
     </style>
 </head>
@@ -95,7 +175,7 @@
 
     <h1>LAN Monitor</h1>
 
-    <p class="subtitle" id="status">
+    <p class="subtitle" id="status" role="status">
         Загрузка компьютеров...
     </p>
 
@@ -105,7 +185,19 @@
 
         <div class="computer">
 
-            <h2 class="display-name"></h2>
+            <h2 class="computer-title">
+                <button type="button" class="display-name" title="Переименовать компьютер"></button>
+            </h2>
+
+            <form class="name-form" hidden>
+                <input type="text" name="display_name" aria-label="Отображаемое имя"
+                       maxlength="100" required>
+                <div class="name-controls">
+                    <button type="submit">Сохранить</button>
+                    <button type="button" class="cancel-name">Отмена</button>
+                </div>
+                <p class="name-status" role="status"></p>
+            </form>
 
             <p class="hostname"></p>
 
@@ -114,22 +206,22 @@
 
             <div class="metrics">
 
-                <div class="metric">
+                <div class="metric" data-metric="cpuPercent">
                     <div class="metric-label">CPU</div>
-                    <div class="metric-value cpu">— %</div>
-                    <div class="progress"></div>
+                    <div class="metric-value">—</div>
+                    <div class="progress" aria-hidden="true"><span class="progress-fill"></span></div>
                 </div>
 
-                <div class="metric">
+                <div class="metric" data-metric="ramLoadPercent">
                     <div class="metric-label">RAM</div>
-                    <div class="metric-value ram">— %</div>
-                    <div class="progress"></div>
+                    <div class="metric-value">—</div>
+                    <div class="progress" aria-hidden="true"><span class="progress-fill"></span></div>
                 </div>
 
-                <div class="metric">
+                <div class="metric" data-metric="diskPercent">
                     <div class="metric-label">DISK</div>
-                    <div class="metric-value disk">— %</div>
-                    <div class="progress"></div>
+                    <div class="metric-value">—</div>
+                    <div class="progress" aria-hidden="true"><span class="progress-fill"></span></div>
                 </div>
 
             </div>
@@ -140,42 +232,146 @@
 
     <script>
 
-        async function loadComputers() {
+        const formatPercent = new Intl.NumberFormat("ru-RU", {
+            style: "percent",
+            maximumFractionDigits: 1
+        });
+        const container = document.getElementById("computers");
+        const template = document.getElementById("computer-template");
+        const cards = new Map();
+        let nameRevision = 0;
 
-            const response = await fetch("/api/computers");
-
+        async function fetchJson(url) {
+            const response = await fetch(url);
             if (!response.ok) {
-                throw new Error("HTTP " + response.status);
+                throw new Error(url + " HTTP " + response.status);
+            }
+            return response.json();
+        }
+
+        function createCard(id) {
+            const card = template.content.firstElementChild.cloneNode(true);
+            const heading = card.querySelector(".computer-title");
+            const title = heading.querySelector(".display-name");
+            const form = card.querySelector(".name-form");
+            const input = form.elements.namedItem("display_name");
+            const save = form.querySelector('button[type="submit"]');
+            const cancel = form.querySelector(".cancel-name");
+            const status = form.querySelector(".name-status");
+
+            function closeEditor() {
+                form.hidden = true;
+                heading.hidden = false;
+                title.focus();
             }
 
-            const data = await response.json();
+            title.addEventListener("click", () => {
+                input.value = title.textContent;
+                status.textContent = "";
+                heading.hidden = true;
+                form.hidden = false;
+                input.focus();
+                input.select();
+            });
+            cancel.addEventListener("click", closeEditor);
+            form.addEventListener("keydown", event => {
+                if (event.key === "Escape" && !save.disabled) {
+                    event.preventDefault();
+                    closeEditor();
+                }
+            });
 
+            input.addEventListener("input", () => { status.textContent = ""; });
+            form.addEventListener("submit", async event => {
+                event.preventDefault();
+                if (save.disabled) return;
+
+                const name = input.value.trim();
+                if (!name) {
+                    status.textContent = "Введите отображаемое имя";
+                    return;
+                }
+
+                save.disabled = true;
+                cancel.disabled = true;
+                input.readOnly = true;
+                status.textContent = "Сохранение…";
+
+                try {
+                    const response = await fetch(
+                        "/api/computers/" + encodeURIComponent(id) + "/display-name",
+                        {
+                            method: "PATCH",
+                            headers: {"Content-Type": "application/json"},
+                            body: JSON.stringify({display_name: name})
+                        }
+                    );
+                    if (response.status !== 204) {
+                        throw new Error("HTTP " + response.status);
+                    }
+
+                    nameRevision++;
+                    title.textContent = name;
+                    closeEditor();
+                } catch {
+                    status.textContent = "Не удалось сохранить имя";
+                } finally {
+                    save.disabled = false;
+                    cancel.disabled = false;
+                    input.readOnly = false;
+                }
+            });
+
+            container.appendChild(card);
+            const entry = {card, title, save};
+            cards.set(id, entry);
+            return entry;
+        }
+
+        async function loadComputers() {
+            const revision = nameRevision;
+            const [data, metricsById] = await Promise.all([
+                fetchJson("/api/computers"),
+                fetchJson("/api/metrics")
+            ]);
             const computers = Array.isArray(data)
                 ? data
                 : Object.values(data);
 
-            const container = document.getElementById("computers");
-            const template = document.getElementById("computer-template");
-
-            container.innerHTML = "";
+            const ids = new Set(computers.map(computer => computer.id));
+            for (const [id, {card}] of cards) {
+                if (!ids.has(id)) {
+                    card.remove();
+                    cards.delete(id);
+                }
+            }
 
             for (const computer of computers) {
+                const existing = cards.get(computer.id);
+                const {card, title, save} = existing ?? createCard(computer.id);
 
-                const card = template.content.cloneNode(true);
-
-                card.querySelector(".display-name").textContent =
-                    computer.display_name;
+                if (!existing || (revision === nameRevision && !save.disabled)) {
+                    title.textContent = computer.display_name || computer.hostname || "Без имени";
+                }
 
                 card.querySelector(".hostname").textContent =
                     computer.hostname;
 
                 card.querySelector(".mac-address").textContent =
-                    "MAC: " + computer.mac_address;
+                    "MAC: " + (computer.mac_address ?? "—");
 
                 card.querySelector(".uuid").textContent =
                     "UUID: " + computer.id;
 
-                container.appendChild(card);
+                const metrics = metricsById[computer.id];
+                for (const tile of card.querySelectorAll("[data-metric]")) {
+                    const value = metrics?.[tile.dataset.metric];
+                    const available = Number.isFinite(value) && value >= 0 && value <= 100;
+                    tile.querySelector(".metric-value").textContent =
+                        available ? formatPercent.format(value / 100) : "—";
+                    tile.querySelector(".progress-fill").style.width =
+                        available ? value + "%" : "0%";
+                }
             }
 
             document.getElementById("status").textContent =
@@ -188,12 +384,12 @@
             } catch (error) {
                 document.getElementById("status").textContent =
                     "Ошибка получения данных";
+            } finally {
+                setTimeout(update, 5000);
             }
         }
 
         update();
-
-        setInterval(update, 5000);
 
     </script>
 

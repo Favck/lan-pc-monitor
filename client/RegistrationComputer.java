@@ -21,7 +21,6 @@ public class RegistrationComputer {
             if(net == null) return null;
 
             byte[] mac = net.getHardwareAddress();
-
             if(mac == null) return null;
             LOG.info("Успешное определение мак адреса");
             return HexFormat.ofDelimiter(":").formatHex(mac);

@@ -3,6 +3,7 @@ package server;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.PreparedStatement;
+import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.sql.Types;
@@ -26,19 +27,22 @@ public class DataBaseManager {
     }
 
 
-    public void addComputer(Map<String, Object> map){
+    public String addComputer(Map<String, Object> map) throws SQLException{
         String sql = """
         INSERT INTO computers( 
             id,
             hostname,
             display_name,
             mac_addres) 
-        VALUES(?,?,?,?);
+        VALUES (?, ?, ?, ?)
+        ON CONFLICT (id) DO NOTHING;
         """;
 
         if(map.isEmpty() || map == null){
             throw new IllegalArgumentException("Map не может быть пустой");
         }
+
+        String displayName = (String) map.get("display_name");
 
         try (Connection conn = DriverManager.getConnection(url, user, password);
             PreparedStatement pstmt = conn.prepareStatement(sql)) {
@@ -46,11 +50,23 @@ public class DataBaseManager {
             pstmt.setString(2, (String) map.get("hostname"));
             pstmt.setString(3, (String) map.get("display_name"));
             pstmt.setObject(4, map.get("mac_addres"), Types.OTHER);
-            pstmt.executeUpdate();
-            LOG.info("Успешное добавление компьютера");
-        } catch (SQLException e) {
-            LOG.log(Level.SEVERE, "Ошибка добавления компьютера в бд или UUID уже есть", e);
+            if(pstmt.executeUpdate() == 1){
+                LOG.info("Успешное добавление компьютера");
+                return  displayName;
+            }
+
+            try( PreparedStatement select = conn.prepareStatement("SELECT display_name FROM computers WHERE id = ?")){
+                select.setObject(1, UUID.fromString((String) map.get("id")));
+
+                try(ResultSet res = select.executeQuery()){
+                    if(res.next()){
+                        return res.getString("display_name");
+                    }
+                }
+            }
+            throw new SQLException("Компьютер не найден");
         }
+
     }
 
 
@@ -134,6 +150,23 @@ public class DataBaseManager {
         }
     }
 
+    public void renameComputer(UUID id, String newName){
+        String sql = """
+            UPDATE computers
+            SET display_name = ?
+            WHERE id = ?;
+        """;
 
+        try(Connection conn = DriverManager.getConnection(url, user, sql);
+            PreparedStatement pstmt = conn.prepareStatement(sql)){
+            pstmt.setString(1, newName);
+            pstmt.setObject(2, id);
+            pstmt.executeUpdate();
+            LOG.info("Успешное обновление display_name: " + newName);
+        }catch(SQLException e){
+            LOG.log(Level.SEVERE, "Ошибка при обновлении diplay_name", e);
+        }
+
+    }
 
 }

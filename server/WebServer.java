@@ -6,6 +6,8 @@ import java.io.InputStream;
 import java.net.InetSocketAddress;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Map;
+import java.util.UUID;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -13,10 +15,12 @@ import com.sun.net.httpserver.HttpServer;
 
 public class WebServer {
     private TcpServer tcp;
+    private DataBaseManager bd;
     ObjectMapper mapper = new ObjectMapper();
     private static final Logger LOG = Logger.getLogger(WebServer.class.getName());
-    public WebServer(TcpServer tcp){
+    public WebServer(TcpServer tcp, DataBaseManager bd){
         this.tcp = tcp;
+        this.bd = bd;
     }
 
     public void start(){
@@ -46,10 +50,7 @@ public class WebServer {
         
         server.createContext("/api/computers", exchange -> {
 
-
-
             byte[] data = mapper.writeValueAsBytes(tcp.getComputers());
-
             exchange.getResponseHeaders().set(
                     "Content-Type", "application/json"
             );
@@ -58,7 +59,41 @@ public class WebServer {
             exchange.getResponseBody().write(data);
             exchange.close();
         });
+
+        server.createContext("/api/metrics", exchange ->{
+            byte[] data = mapper.writeValueAsBytes(tcp.getLatestMetrics());
+            exchange.getResponseHeaders().set("Content-Type", "application/json");
+            exchange.sendResponseHeaders(200, data.length);
+            exchange.getResponseBody().write(data);
+            exchange.close();
+        });
+
+        server.createContext("/api/computers/", exchange ->{
+            String path = exchange.getRequestURI().getPath();
+            String method = exchange.getRequestMethod();
+
+            if(path.endsWith("display-name") && "PATCH".equals(method)){
+                String[] parts = path.split("/");
+                UUID uuid = UUID.fromString((String) parts[3]);
+
+                String body = new String(exchange.getRequestBody().readAllBytes());
+                String newName = mapper.readTree(body).get("display_name").asText();
+                
+                Map<String, Object> computer = tcp.getComputers().get(uuid);
+
+                if(computer != null){
+                    bd.renameComputer(uuid, newName);
+                    computer.put("display_name", newName);
+                    
+                }
+
+                exchange.sendResponseHeaders(204, -1);
+                exchange.close();
+            }
+        });
+
         server.start();
+
         }catch(IOException e){
             LOG.log(Level.SEVERE, "Ошибка запуска HTTP-сервера", e);
         }
