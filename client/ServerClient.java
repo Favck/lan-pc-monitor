@@ -34,9 +34,9 @@ public class ServerClient {
         this.port = port;
     }
 
- //Придумать как задать хоста нормально, забирать из props ip.
     public void connect() throws IOException{
-        socket = new Socket("127.0.0.1", port);
+        String host = System.getenv().getOrDefault("HOST_IP", "127.0.0.1");
+        socket = new Socket(host, port);
         out = new PrintWriter(socket.getOutputStream(), true);
     }
 
