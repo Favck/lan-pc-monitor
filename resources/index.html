@@ -82,6 +82,11 @@
             font-size: 13px;
         }
 
+        .info strong,
+        .metric-label {
+            color: #000;
+        }
+
         .computer p {
             margin: 6px 0;
         }
@@ -92,14 +97,24 @@
             font-weight: bold;
         }
 
-        .name-controls {
+        .name-controls,
+        .power-controls {
             display: flex;
             gap: 6px;
+        }
+
+        .name-controls {
             margin-top: 4px;
         }
 
+        .power-controls {
+            flex-wrap: wrap;
+            margin-top: 12px;
+        }
+
         .name-form input,
-        .name-controls button {
+        .name-controls button,
+        .power-controls button {
             color: inherit;
             background: #fff;
             border: 1px solid #999;
@@ -107,25 +122,30 @@
             padding: 4px 7px;
         }
 
-        .name-controls button {
+        .name-controls button,
+        .power-controls button {
             font: inherit;
             font-size: 13px;
             cursor: pointer;
         }
 
-        .name-controls button[type="submit"] {
+        .name-controls button[type="submit"],
+        .power-controls button[data-power-action="shutdown"] {
             border-color: #c91b29;
         }
 
-        .name-controls button:disabled {
+        .name-controls button:disabled,
+        .power-controls button:disabled {
             cursor: wait;
         }
 
-        .name-status {
+        .name-status,
+        .power-status {
             font-size: 13px;
         }
 
-        .name-status:empty {
+        .name-status:empty,
+        .power-status:empty {
             margin: 0;
         }
 
@@ -199,10 +219,8 @@
                 <p class="name-status" role="status"></p>
             </form>
 
-            <p class="hostname"></p>
-
-            <p class="info mac-address"></p>
-            <p class="info uuid"></p>
+            <p class="info"><strong>Hostname:</strong> <span class="hostname"></span></p>
+            <p class="info"><strong>MAC:</strong> <span class="mac-address"></span></p>
 
             <div class="metrics">
 
@@ -225,6 +243,12 @@
                 </div>
 
             </div>
+
+            <div class="power-controls">
+                <button type="button" data-power-action="reboot">Перезагрузить</button>
+                <button type="button" data-power-action="shutdown">Выключить</button>
+            </div>
+            <p class="power-status" role="status"></p>
 
         </div>
 
@@ -250,6 +274,7 @@
         }
 
         function createCard(id) {
+            const computerUrl = "/api/computers/" + encodeURIComponent(id);
             const card = template.content.firstElementChild.cloneNode(true);
             const heading = card.querySelector(".computer-title");
             const title = heading.querySelector(".display-name");
@@ -258,6 +283,8 @@
             const save = form.querySelector('button[type="submit"]');
             const cancel = form.querySelector(".cancel-name");
             const status = form.querySelector(".name-status");
+            const powerButtons = card.querySelectorAll("[data-power-action]");
+            const powerStatus = card.querySelector(".power-status");
 
             function closeEditor() {
                 form.hidden = true;
@@ -299,7 +326,7 @@
 
                 try {
                     const response = await fetch(
-                        "/api/computers/" + encodeURIComponent(id) + "/display-name",
+                        computerUrl + "/display-name",
                         {
                             method: "PATCH",
                             headers: {"Content-Type": "application/json"},
@@ -321,6 +348,34 @@
                     input.readOnly = false;
                 }
             });
+
+            for (const button of powerButtons) {
+                button.addEventListener("click", async () => {
+                    if (!window.confirm(`${button.textContent} компьютер «${title.textContent}»?`)) {
+                        return;
+                    }
+
+                    for (const control of powerButtons) control.disabled = true;
+                    powerStatus.textContent = "Отправка команды…";
+                    const controller = new AbortController();
+                    const timeout = setTimeout(() => controller.abort(), 10000);
+
+                    try {
+                        const response = await fetch(computerUrl + "/" + button.dataset.powerAction, {
+                            method: "POST",
+                            signal: controller.signal
+                        });
+                        powerStatus.textContent = response.ok
+                            ? "Сервер принял команду"
+                            : `Ошибка запроса (HTTP ${response.status})`;
+                    } catch {
+                        powerStatus.textContent = "Ответ сервера не получен";
+                    } finally {
+                        clearTimeout(timeout);
+                        for (const control of powerButtons) control.disabled = false;
+                    }
+                });
+            }
 
             container.appendChild(card);
             const entry = {card, title, save};
@@ -355,13 +410,10 @@
                 }
 
                 card.querySelector(".hostname").textContent =
-                    computer.hostname;
+                    computer.hostname ?? "—";
 
                 card.querySelector(".mac-address").textContent =
-                    "MAC: " + (computer.mac_address ?? "—");
-
-                card.querySelector(".uuid").textContent =
-                    "UUID: " + computer.id;
+                    computer.mac_address ?? "—";
 
                 const metrics = metricsById[computer.id];
                 for (const tile of card.querySelectorAll("[data-metric]")) {

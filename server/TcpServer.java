@@ -27,6 +27,7 @@ public class TcpServer {
     private DataBaseManager managerBd;
     private final Map<UUID, Map<String, Object>> latestMetrics = new ConcurrentHashMap<>();
     private final Map<UUID, Map<String, Object>> computers = new ConcurrentHashMap<>();
+    private final Map<UUID, String> pendingComands = new ConcurrentHashMap<>();
 
 
     public TcpServer(int port, DataBaseManager bd){
@@ -59,7 +60,7 @@ public class TcpServer {
         try(socket){
             BufferedReader in = new BufferedReader(new InputStreamReader(socket.getInputStream()));
 
-            // BufferedWriter out = new BufferedWriter(new OutputStreamWriter(socket.getOutputStream()));
+            BufferedWriter out = new BufferedWriter(new OutputStreamWriter(socket.getOutputStream()));
 
             String request;
             while ((request = in.readLine()) != null) {
@@ -80,15 +81,16 @@ public class TcpServer {
                         break;
                 }
 
-
-                // out.write("OK");
+                UUID uuid = UUID.fromString((String) data.get("id"));
+                String command = pendingComands.remove(uuid);
+                out.write(command == null ? "OK" : command);
                 LOG.info("Сервер успешно обработал клиента");
             }catch(Exception e){
                 // out.write("ERROR");
                 LOG.log(Level.SEVERE, "Ошибка при чтении метрик.", e);
             }
-            // out.newLine();
-            // out.flush();
+            out.newLine();
+            out.flush();
             }
 
         }catch(IOException e){
@@ -119,6 +121,10 @@ public class TcpServer {
 
     public Map<UUID, Map<String, Object>> getLatestMetrics() {
         return latestMetrics;
+    }
+
+    public Map<UUID, String> getPendingComands() {
+        return pendingComands;
     }
 
 }

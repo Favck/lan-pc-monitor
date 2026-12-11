@@ -1,11 +1,8 @@
 package server;
 
-import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.InetSocketAddress;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.Map;
 import java.util.UUID;
 import java.util.logging.Level;
@@ -88,8 +85,24 @@ public class WebServer {
                 }
 
                 exchange.sendResponseHeaders(204, -1);
-                exchange.close();
+                
+            }else if((path.endsWith("reboot") || path.endsWith("shutdown"))&& "POST".equals(method)){
+                String[] parts = path.split("/");
+                UUID uuid = UUID.fromString((String) parts[3]);
+                String command = ((String) parts[4]).toUpperCase();
+        
+                Map<String, Object> computer = tcp.getComputers().get(uuid);
+
+                if(computer != null){
+                    tcp.getPendingComands().put(uuid, command);
+                    exchange.sendResponseHeaders(202, -1);
+                }else{
+                    exchange.sendResponseHeaders(404, -1);
+                }
+                
+
             }
+            exchange.close();
         });
 
         server.start();

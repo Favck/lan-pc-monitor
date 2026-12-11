@@ -27,6 +27,7 @@ public class ServerClient {
     private static final UUID id = localOrCreateUUID();
     private Socket socket;
     private PrintWriter out;
+    private BufferedReader in;
 
 
    
@@ -38,6 +39,7 @@ public class ServerClient {
         String host = System.getenv().getOrDefault("HOST_IP", "127.0.0.1");
         socket = new Socket(host, port);
         out = new PrintWriter(socket.getOutputStream(), true);
+        in = new BufferedReader(new InputStreamReader(socket.getInputStream()));
     }
 
     public void send(String json) throws IOException{
@@ -101,7 +103,8 @@ public class ServerClient {
                 sendRegister();
                 while (true) {
                     sendMetrics();
-                    Thread.sleep(5000);
+                    shutdownOrReboot();
+                    Thread.sleep(3000);
                 }
 
             }catch(IOException e){
@@ -122,6 +125,21 @@ public class ServerClient {
         }
     }
 
+    public void shutdownOrReboot() throws IOException{
+        String request = in.readLine();
+        switch (request) {
+            case "OK":
+                break;
+            case "REBOOT":
+                PowerManager.rebootPc(); 
+                break;
+            case "SHUTDOWN":
+                PowerManager.shutdownPc();
+                break;
+            default:
+                throw new IOException("Ошибка чтения ответа от сервера");
+        }
+    }
 
     private static UUID localOrCreateUUID(){
         Properties prop = new Properties();
@@ -147,7 +165,6 @@ public class ServerClient {
             throw new IllegalStateException("Ошибка сохранения или загрузки UUID", e);
 
         }
-
     }
 
 }
