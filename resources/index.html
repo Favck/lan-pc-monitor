@@ -46,12 +46,22 @@
             padding: 14px;
         }
 
+        .computer-header {
+            display: flex;
+            align-items: flex-start;
+            gap: 10px;
+            margin-bottom: 6px;
+        }
+
         .computer-title {
+            flex: 1;
+            min-width: 0;
             font-size: 20px;
-            margin: 0 0 6px;
+            margin: 0;
         }
 
         .display-name {
+            max-width: 100%;
             padding: 0;
             border: 0;
             background: transparent;
@@ -85,6 +95,36 @@
         .info strong,
         .metric-label {
             color: #000;
+        }
+
+        .connection-status {
+            display: inline-flex;
+            flex: none;
+            justify-content: center;
+            align-items: center;
+            gap: 5px;
+            min-width: 79px;
+            margin-left: auto;
+            padding: 4px 9px;
+            border-radius: 999px;
+            background: #fce8e9;
+            color: #a21824;
+            font-size: 11px;
+            font-weight: bold;
+            line-height: 1.2;
+        }
+
+        .connection-status::before {
+            content: "";
+            width: 6px;
+            height: 6px;
+            border-radius: 50%;
+            background: currentColor;
+        }
+
+        .connection-status.online {
+            background: #e6f4ea;
+            color: #176634;
         }
 
         .computer p {
@@ -205,9 +245,12 @@
 
         <div class="computer">
 
-            <h2 class="computer-title">
-                <button type="button" class="display-name" title="Переименовать компьютер"></button>
-            </h2>
+            <div class="computer-header">
+                <h2 class="computer-title">
+                    <button type="button" class="display-name" title="Переименовать компьютер"></button>
+                </h2>
+                <span class="connection-status" role="status" aria-label="Статус компьютера">OFFLINE</span>
+            </div>
 
             <form class="name-form" hidden>
                 <input type="text" name="display_name" aria-label="Отображаемое имя"
@@ -263,14 +306,44 @@
         const container = document.getElementById("computers");
         const template = document.getElementById("computer-template");
         const cards = new Map();
+        const pollIntervalMs = 5000;
+        const missedPollLimit = 2;
         let nameRevision = 0;
 
-        async function fetchJson(url) {
-            const response = await fetch(url);
+        async function fetchJson(url, signal) {
+            const response = await fetch(url, {cache: "no-store", signal});
             if (!response.ok) {
                 throw new Error(url + " HTTP " + response.status);
             }
             return response.json();
+        }
+
+        function setOnline(entry, online) {
+            const label = online ? "ONLINE" : "OFFLINE";
+            if (entry.connectionStatus.textContent !== label) {
+                entry.connectionStatus.textContent = label;
+                entry.connectionStatus.classList.toggle("online", online);
+            }
+        }
+
+        function updateConnectionStatus(entry, metrics) {
+            if (metrics !== undefined) {
+                const previousSnapshot = entry.metricsSnapshot;
+                const snapshot = metrics === null
+                    ? null
+                    : JSON.stringify(metrics, Object.keys(metrics).sort());
+                entry.metricsSnapshot = snapshot;
+
+                // Первый ответ может содержать метрики от уже отключённого агента.
+                if (previousSnapshot !== undefined && snapshot !== null && snapshot !== previousSnapshot) {
+                    entry.missedPolls = 0;
+                    setOnline(entry, true);
+                    return;
+                }
+            }
+
+            entry.missedPolls++;
+            if (entry.missedPolls >= missedPollLimit) setOnline(entry, false);
         }
 
         function createCard(id) {
@@ -285,6 +358,12 @@
             const status = form.querySelector(".name-status");
             const powerButtons = card.querySelectorAll("[data-power-action]");
             const powerStatus = card.querySelector(".power-status");
+            const entry = {
+                card, title, save,
+                connectionStatus: card.querySelector(".connection-status"),
+                metricsSnapshot: undefined,
+                missedPolls: 0
+            };
 
             function closeEditor() {
                 form.hidden = true;
@@ -355,6 +434,7 @@
                         return;
                     }
 
+                    setOnline(entry, false);
                     for (const control of powerButtons) control.disabled = true;
                     powerStatus.textContent = "Отправка команды…";
                     const controller = new AbortController();
@@ -378,45 +458,50 @@
             }
 
             container.appendChild(card);
-            const entry = {card, title, save};
             cards.set(id, entry);
             return entry;
         }
 
-        async function loadComputers() {
+        async function loadComputers(signal) {
             const revision = nameRevision;
-            const [data, metricsById] = await Promise.all([
-                fetchJson("/api/computers"),
-                fetchJson("/api/metrics")
+            const [computersResult, metricsResult] = await Promise.allSettled([
+                fetchJson("/api/computers", signal),
+                fetchJson("/api/metrics", signal)
             ]);
-            const computers = Array.isArray(data)
-                ? data
-                : Object.values(data);
+            const computersAvailable = computersResult.status === "fulfilled";
+            const metricsAvailable = metricsResult.status === "fulfilled";
+            const metricsById = metricsAvailable ? metricsResult.value : null;
 
-            const ids = new Set(computers.map(computer => computer.id));
-            for (const [id, {card}] of cards) {
-                if (!ids.has(id)) {
-                    card.remove();
-                    cards.delete(id);
+            if (computersAvailable) {
+                const data = computersResult.value;
+                const computers = Array.isArray(data) ? data : Object.values(data);
+                const ids = new Set(computers.map(computer => computer.id));
+                for (const [id, {card}] of cards) {
+                    if (!ids.has(id)) {
+                        card.remove();
+                        cards.delete(id);
+                    }
+                }
+
+                for (const computer of computers) {
+                    const existing = cards.get(computer.id);
+                    const {card, title, save} = existing ?? createCard(computer.id);
+
+                    if (!existing || (revision === nameRevision && !save.disabled)) {
+                        title.textContent = computer.display_name || computer.hostname || "Без имени";
+                    }
+
+                    card.querySelector(".hostname").textContent = computer.hostname ?? "—";
+                    card.querySelector(".mac-address").textContent = computer.mac_address ?? "—";
                 }
             }
 
-            for (const computer of computers) {
-                const existing = cards.get(computer.id);
-                const {card, title, save} = existing ?? createCard(computer.id);
+            for (const [id, entry] of cards) {
+                const metrics = metricsAvailable ? (metricsById?.[id] ?? null) : undefined;
+                updateConnectionStatus(entry, metrics);
+                if (!metricsAvailable) continue;
 
-                if (!existing || (revision === nameRevision && !save.disabled)) {
-                    title.textContent = computer.display_name || computer.hostname || "Без имени";
-                }
-
-                card.querySelector(".hostname").textContent =
-                    computer.hostname ?? "—";
-
-                card.querySelector(".mac-address").textContent =
-                    computer.mac_address ?? "—";
-
-                const metrics = metricsById[computer.id];
-                for (const tile of card.querySelectorAll("[data-metric]")) {
+                for (const tile of entry.card.querySelectorAll("[data-metric]")) {
                     const value = metrics?.[tile.dataset.metric];
                     const available = Number.isFinite(value) && value >= 0 && value <= 100;
                     tile.querySelector(".metric-value").textContent =
@@ -427,17 +512,22 @@
             }
 
             document.getElementById("status").textContent =
-                "Зарегистрированные компьютеры: " + computers.length;
+                computersAvailable && metricsAvailable
+                    ? "Зарегистрированные компьютеры: " + cards.size
+                    : "Ошибка получения данных";
         }
 
         async function update() {
+            const controller = new AbortController();
+            const timeout = setTimeout(() => controller.abort(), pollIntervalMs);
             try {
-                await loadComputers();
+                await loadComputers(controller.signal);
             } catch (error) {
                 document.getElementById("status").textContent =
                     "Ошибка получения данных";
             } finally {
-                setTimeout(update, 5000);
+                clearTimeout(timeout);
+                setTimeout(update, pollIntervalMs);
             }
         }
 

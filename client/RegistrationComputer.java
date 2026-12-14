@@ -31,8 +31,6 @@ public class RegistrationComputer {
     }
 
 
-    
-
     public String getHostname(){
         try{
             return  InetAddress.getLocalHost().getHostName();

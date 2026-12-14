@@ -109,7 +109,7 @@ public class DataBaseManager {
                     }
                 }
                 pstmt.executeUpdate();
-                LOG.info("Данные успешно добавлены");
+                LOG.fine("Данные успешно добавлены");
         }catch(SQLException e){
             LOG.log(Level.SEVERE, "Ошибка добавления в бд", e);
         }

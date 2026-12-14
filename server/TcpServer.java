@@ -68,12 +68,15 @@ public class TcpServer {
             
             try{
                 Map<String, Object> data = mapper.readValue(request, new TypeReference<Map<String, Object>>() {});
-                LOG.fine("Успешное преобразование данных от клиента");
 
                 switch ((String)data.get("type")) {
                     case "METRICS":
                         handleMetric(data); 
-                        LOG.info("Успешное добавление метрик");
+                        UUID uuid = UUID.fromString((String) data.get("id"));
+                        String command = pendingComands.remove(uuid);
+                        out.write(command == null ? "OK" : command);
+                        out.newLine();
+                        out.flush();
                         break;
                     case "REGISTER": 
                         handleRegister(data);
@@ -81,16 +84,11 @@ public class TcpServer {
                         break;
                 }
 
-                UUID uuid = UUID.fromString((String) data.get("id"));
-                String command = pendingComands.remove(uuid);
-                out.write(command == null ? "OK" : command);
                 LOG.info("Сервер успешно обработал клиента");
             }catch(Exception e){
                 // out.write("ERROR");
                 LOG.log(Level.SEVERE, "Ошибка при чтении метрик.", e);
             }
-            out.newLine();
-            out.flush();
             }
 
         }catch(IOException e){

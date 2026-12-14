@@ -12,6 +12,7 @@ import java.net.Socket;
 import java.net.UnknownHostException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Properties;
@@ -24,7 +25,8 @@ public class ServerClient {
     private int port;
     private final ObjectMapper mapper = new ObjectMapper();
     private static final Logger LOG = Logger.getLogger(ServerClient.class.getName());
-    private static final UUID id = localOrCreateUUID();
+    private static final Properties SETTINGS = loadOrCreateSettings();
+    private static final UUID id = UUID.fromString(SETTINGS.getProperty("uuid"));
     private Socket socket;
     private PrintWriter out;
     private BufferedReader in;
@@ -36,8 +38,7 @@ public class ServerClient {
     }
 
     public void connect() throws IOException{
-        String host = System.getenv().getOrDefault("HOST_IP", "127.0.0.1");
-        socket = new Socket(host, port);
+        socket = new Socket(SETTINGS.getProperty("HOST_IP"), port);
         out = new PrintWriter(socket.getOutputStream(), true);
         in = new BufferedReader(new InputStreamReader(socket.getInputStream()));
     }
@@ -100,11 +101,13 @@ public class ServerClient {
         while (true) {
             try{
                 connect();
+                LOG.info("Подключение установлено!");
                 sendRegister();
                 while (true) {
                     sendMetrics();
                     shutdownOrReboot();
                     Thread.sleep(3000);
+                    LOG.info("Данные отправлены");
                 }
 
             }catch(IOException e){
@@ -127,6 +130,9 @@ public class ServerClient {
 
     public void shutdownOrReboot() throws IOException{
         String request = in.readLine();
+        if(request == null){
+            throw new IOException("Сервер закрыл соединение");
+        }
         switch (request) {
             case "OK":
                 break;
@@ -141,28 +147,51 @@ public class ServerClient {
         }
     }
 
-    private static UUID localOrCreateUUID(){
+    private static Properties loadOrCreateSettings(){
         Properties prop = new Properties();
-        Path path = Path.of("agent.properties");
+        Path path = Path.of("agent.properties").toAbsolutePath();
 
         try{
-            if(Files.exists(path)){
+            boolean settingsExist = Files.exists(path);
+            if(settingsExist){
                 try(InputStream in = Files.newInputStream(path)){
                     prop.load(in);
                 }
             }
 
-            if(prop.get("uuid") == null){
+            boolean needsUuid = prop.getProperty("uuid") == null;
+            if(needsUuid){
                 prop.setProperty("uuid", UUID.randomUUID().toString());
-                try(OutputStream out = Files.newOutputStream(path)){
-                    prop.store(out, null);
+            }
+
+            String savedHost = prop.getProperty("HOST_IP", "");
+            String environmentHost = System.getenv("HOST_IP");
+            String host = environmentHost == null || environmentHost.isBlank()
+                    ? savedHost.strip()
+                    : environmentHost.strip();
+            if(host.isEmpty()){
+                host = "127.0.0.1";
+            }
+
+            if(needsUuid || !host.equals(savedHost)){
+                prop.setProperty("HOST_IP", host);
+                Path temp = Files.createTempFile(path.getParent(), "agent-", ".tmp");
+                try{
+                    if(settingsExist){
+                        Files.copy(path, temp, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.COPY_ATTRIBUTES);
+                    }
+                    try(OutputStream out = Files.newOutputStream(temp)){
+                        prop.store(out, null);
+                    }
+                    Files.move(temp, path, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+                }finally{
+                    Files.deleteIfExists(temp);
                 }
             }
-            LOG.info("Успешная генерация UUID");
-            return UUID.fromString(prop.getProperty("uuid"));
+            return prop;
         }catch(IOException e){
-            LOG.log(Level.SEVERE, "Ошибка генерации UUID", e);
-            throw new IllegalStateException("Ошибка сохранения или загрузки UUID", e);
+            LOG.log(Level.SEVERE, "Ошибка загрузки или сохранения настроек агента", e);
+            throw new IllegalStateException("Ошибка загрузки или сохранения настроек агента", e);
 
         }
     }
