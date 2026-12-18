@@ -1,4 +1,4 @@
-package client;
+package client.system;
 
 import java.net.InetAddress;
 import java.net.NetworkInterface;
@@ -7,6 +7,9 @@ import java.net.SocketException;
 import java.net.UnknownHostException;
 import java.util.HexFormat;
 import java.util.logging.Logger;
+
+import client.net.ServerClient;
+
 import java.util.logging.Level;
 
 

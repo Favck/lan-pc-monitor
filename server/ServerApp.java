@@ -10,6 +10,12 @@ import java.util.logging.Logger;
 import java.util.logging.SimpleFormatter;
 import java.util.logging.Level;
 import io.github.cdimascio.dotenv.Dotenv;
+import server.controller.ConsoleController;
+import server.controller.MonitorController;
+import server.controller.TcpServer;
+import server.controller.WebServer;
+import server.model.DataBaseManager;
+import server.view.ConsoleView;
 
 
 
@@ -26,13 +32,14 @@ public class ServerApp {
         Dotenv dotenv = Dotenv.load();
         DataBaseManager bd = new DataBaseManager(dotenv.get("url"), dotenv.get("user"), dotenv.get("password"));
         bd.initTable();
-        TcpServer server = new TcpServer(Integer.parseInt(dotenv.get("TCP_PORT")), bd);
-        WebServer web = new WebServer(server, bd);
+        MonitorController monitor = new MonitorController(bd, Long.parseLong(dotenv.get("OFFLINE_TIMEOUT")));
+        TcpServer server = new TcpServer(Integer.parseInt(dotenv.get("TCP_PORT")), monitor);
+        WebServer web = new WebServer(monitor);
         web.start();
         try{
             
             getInfoIp();
-            ConsoleController console = new ConsoleController(server, new ConsoleView());
+            ConsoleController console = new ConsoleController(monitor, new ConsoleView(), server::stop);
             Thread consoleThread = new Thread(console::start);
             consoleThread.setDaemon(true);
             consoleThread.start();

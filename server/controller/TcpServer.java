@@ -1,4 +1,4 @@
-package server;
+package server.controller;
 
 import java.io.BufferedReader;
 import java.io.BufferedWriter;
@@ -8,10 +8,8 @@ import java.io.OutputStreamWriter;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.net.SocketException;
-import java.sql.SQLException;
 import java.util.Map;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.logging.Level;
@@ -22,19 +20,14 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 
 public class TcpServer {
     
-    private int port;
+    private final int port;
     private static final Logger LOG = Logger.getLogger(TcpServer.class.getName());
     private final ObjectMapper mapper = new ObjectMapper();
-    private DataBaseManager managerBd;
-    private final Map<UUID, Map<String, Object>> latestMetrics = new ConcurrentHashMap<>();
-    private final Map<UUID, Map<String, Object>> computers = new ConcurrentHashMap<>();
-    private final Map<UUID, String> pendingComands = new ConcurrentHashMap<>();
-    private final Map<UUID, Long> lastSeen = new ConcurrentHashMap<>();
+    private final MonitorController monitor;
 
-    public TcpServer(int port, DataBaseManager bd){
+    public TcpServer(int port, MonitorController monitor){
         this.port = port;
-        this.managerBd = bd;
-        this.computers.putAll(bd.getAllComputers());
+        this.monitor = monitor;
     }
 
     public void start() throws IOException{
@@ -74,25 +67,24 @@ public class TcpServer {
 
                 switch ((String)data.get("type")) {
                     case "METRICS":
-                        handleMetric(data); 
+                        monitor.handleMetric(data);
                         UUID uuid = UUID.fromString((String) data.get("id"));
-                        String command = pendingComands.remove(uuid);
+                        String command = monitor.takeCommand(uuid);
                         if ("STOP_AGENT".equals(command)) {
                             stoppingAgent = uuid;
                         }
-                        lastSeen.put(uuid, System.currentTimeMillis());
                         out.write(command == null ? "OK" : command);
                         out.newLine();
                         out.flush();
                         break;
                     case "REGISTER": 
-                        handleRegister(data);
+                        monitor.handleRegister(data);
                         LOG.info("Успешное добавление компьютера");
                         break;
                     case "AGENT_STOPPED":
                         if (stoppingAgent != null) {
                             LOG.info("Агент подтвердил остановку: " + stoppingAgent);
-                            deleteComputer(stoppingAgent);
+                            monitor.deleteComputer(stoppingAgent);
                             return;
                         }
                         break;
@@ -114,53 +106,7 @@ public class TcpServer {
     }
 
 
-    public void handleMetric(Map<String, Object> data){
-        managerBd.addMetrics(data);
-        UUID id = UUID.fromString((String) data.get("id"));
-        latestMetrics.put(id, data);
-        
-    }
-
-    public void handleRegister(Map<String, Object> data){
-        try{
-            String displayName = managerBd.addComputer(data);
-            data.put("display_name", displayName);
-            computers.put(UUID.fromString((String) data.get("id")), data);
-        }catch(SQLException e){
-            LOG.log(Level.SEVERE, "Ошибка при добавлении компьютера", e);
-        }
-    }
-
-    public boolean deleteComputer(UUID uuid) {
-        if (managerBd.deleteComputer(uuid)) {
-            computers.remove(uuid);
-            latestMetrics.remove(uuid);
-            pendingComands.remove(uuid);
-            lastSeen.remove(uuid);
-
-            return true;
-        }
-
-        return false;
-    }
-            
     public void stop(){
         System.exit(0);
     }
-    public Map<UUID, Map<String, Object>> getComputers() {
-        return computers;
-    }
-
-    public Map<UUID, Map<String, Object>> getLatestMetrics() {
-        return latestMetrics;
-    }
-
-    public Map<UUID, String> getPendingComands() {
-        return pendingComands;
-    }
-
-    public Map<UUID, Long> getLastSeen(){
-        return lastSeen;
-    }
-
 }

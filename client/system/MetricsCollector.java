@@ -1,4 +1,4 @@
-package client;
+package client.system;
 
 import java.io.File;
 import java.lang.management.ManagementFactory;

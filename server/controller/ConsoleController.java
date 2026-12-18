@@ -1,20 +1,16 @@
-package server;
+package server.controller;
 
-import java.util.Map;
-import java.util.UUID;
-import java.util.jar.Manifest;
-
-import io.github.cdimascio.dotenv.Dotenv;
+import server.view.ConsoleView;
 
 public class ConsoleController {
-    TcpServer tcp;
-    ConsoleView view;
-    private final long offlineTimeoutMs =
-        Long.parseLong(Dotenv.load().get("OFFLINE_TIMEOUT"));
+    private final MonitorController monitor;
+    private final ConsoleView view;
+    private final Runnable stopServer;
 
-    public ConsoleController(TcpServer server, ConsoleView view){
-        this.tcp = server;
+    public ConsoleController(MonitorController monitor, ConsoleView view, Runnable stopServer){
+        this.monitor = monitor;
         this.view = view;
+        this.stopServer = stopServer;
     }
 
     public void start(){
@@ -26,13 +22,11 @@ public class ConsoleController {
                 case "help" -> view.printHelp();
                 case "status" -> {
 
-                    Map<UUID, Map<String, Object>> computers = tcp.getComputers();
-                    long now = System.currentTimeMillis();
+                    var computers = monitor.getComputers();
                     int online = 0;
 
-                    for (UUID uuid : computers.keySet()) {
-                        Long lastSeen = tcp.getLastSeen().get(uuid);
-                        if (lastSeen != null && now - lastSeen < offlineTimeoutMs) {
+                    for (var computer : computers.values()) {
+                        if (Boolean.TRUE.equals(computer.get("online"))) {
                             online++;
                         }
                     }
@@ -42,10 +36,10 @@ public class ConsoleController {
 
                     view.printStatus(computers.size(), online, uptime);
                 }
-                case "list" -> view.printList(tcp.getComputers());
+                case "list" -> view.printList(monitor.getComputers());
                 case "stop" -> {
                     view.printStop();
-                    tcp.stop();
+                    stopServer.run();
                     return;
                 }
                 default -> view.printUnknownCommand(command);

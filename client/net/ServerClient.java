@@ -1,4 +1,4 @@
-package client;
+package client.net;
 import java.io.BufferedReader;
 import java.io.BufferedWriter;
 import java.io.IOException;
@@ -18,6 +18,11 @@ import java.util.Map;
 import java.util.Properties;
 import java.util.UUID;
 import com.fasterxml.jackson.databind.ObjectMapper;
+
+import client.system.MetricsCollector;
+import client.system.PowerManager;
+import client.system.RegistrationComputer;
+
 import java.util.logging.Logger;
 import java.util.logging.Level;
 

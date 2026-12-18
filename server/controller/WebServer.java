@@ -1,10 +1,9 @@
-package server;
+package server.controller;
 
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.InetSocketAddress;
 import java.sql.SQLException;
-import java.util.Map;
 import java.util.UUID;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -14,15 +13,13 @@ import com.sun.net.httpserver.HttpServer;
 import io.github.cdimascio.dotenv.Dotenv;
 
 public class WebServer {
-    private TcpServer tcp;
-    private DataBaseManager bd;
+    private final MonitorController monitor;
     ObjectMapper mapper = new ObjectMapper();
     private static final Logger LOG = Logger.getLogger(WebServer.class.getName());
     private Dotenv dotenv = Dotenv.load();
 
-    public WebServer(TcpServer tcp, DataBaseManager bd){
-        this.tcp = tcp;
-        this.bd = bd;
+    public WebServer(MonitorController monitor){
+        this.monitor = monitor;
     }
 
     public void start(){
@@ -53,14 +50,8 @@ public class WebServer {
         
         server.createContext("/api/computers", exchange -> {
 
-            Map<UUID,Map<String,Object>> computers = tcp.getComputers();
-            
-            computers.forEach((uuid, computer) ->{
-                boolean online = System.currentTimeMillis() - tcp.getLastSeen().getOrDefault(uuid, 0L) < Integer.parseInt(dotenv.get("OFFLINE_TIMEOUT"));
-                computer.put("online", online);
-            });
-            byte[] data = mapper.writeValueAsBytes(computers);
-            
+            byte[] data = mapper.writeValueAsBytes(monitor.getComputers());
+
             exchange.getResponseHeaders().set(
                     "Content-Type", "application/json"
             );
@@ -71,7 +62,7 @@ public class WebServer {
         });
 
         server.createContext("/api/metrics", exchange ->{
-            byte[] data = mapper.writeValueAsBytes(tcp.getLatestMetrics());
+            byte[] data = mapper.writeValueAsBytes(monitor.getLatestMetrics());
             exchange.getResponseHeaders().set("Content-Type", "application/json");
             exchange.sendResponseHeaders(200, data.length);
             exchange.getResponseBody().write(data);
@@ -89,13 +80,7 @@ public class WebServer {
                 String body = new String(exchange.getRequestBody().readAllBytes());
                 String newName = mapper.readTree(body).get("display_name").asText();
                 
-                Map<String, Object> computer = tcp.getComputers().get(uuid);
-
-                if(computer != null){
-                    bd.renameComputer(uuid, newName);
-                    computer.put("display_name", newName);
-                    
-                }
+                monitor.renameComputer(uuid, newName);
 
                 exchange.sendResponseHeaders(204, -1);
                 
@@ -104,10 +89,8 @@ public class WebServer {
                 UUID uuid = UUID.fromString((String) parts[3]);
                 String command = ((String) parts[4]).toUpperCase();
         
-                Map<String, Object> computer = tcp.getComputers().get(uuid);
-
-                if(computer != null){
-                    tcp.getPendingComands().put(uuid, command);
+                if (monitor.hasComputer(uuid)) {
+                    monitor.queueCommand(uuid, command);
                     exchange.sendResponseHeaders(202, -1);
                 }else{
                     exchange.sendResponseHeaders(404, -1);
@@ -119,18 +102,14 @@ public class WebServer {
                 String[] parts = path.split("/");
                 UUID uuid = UUID.fromString(parts[3]);
 
-                if (!tcp.getComputers().containsKey(uuid)) {
+                if (!monitor.hasComputer(uuid)) {
                     exchange.sendResponseHeaders(404, -1);// такого компьютера нету
                 }else {
-                    boolean online = System.currentTimeMillis()
-                        - tcp.getLastSeen().getOrDefault(uuid, 0L)
-                        < Integer.parseInt(dotenv.get("OFFLINE_TIMEOUT"));
-
-                    if (online) {
-                        tcp.getPendingComands().put(uuid, "STOP_AGENT");
+                    if (monitor.isOnline(uuid)) {
+                        monitor.queueCommand(uuid, "STOP_AGENT");
                         exchange.sendResponseHeaders(202, -1); //компьютер оналайн, запрос на удаление в очереди.
 
-                    } else if (tcp.deleteComputer(uuid)) {
+                    } else if (monitor.deleteComputer(uuid)) {
                         exchange.sendResponseHeaders(204, -1); //компьютер оффлайн и успешно удалён
 
                     } else {
@@ -153,7 +132,7 @@ public class WebServer {
                         path.substring("/api/metrics/history/".length())
                 );
 
-                byte[] data = mapper.writeValueAsBytes(bd.getMetricHistory(uuid));
+                byte[] data = mapper.writeValueAsBytes(monitor.getMetricHistory(uuid));
                 exchange.getResponseHeaders().set("Content-Type", "application/json");
                 exchange.sendResponseHeaders(200, data.length);
                 exchange.getResponseBody().write(data);
