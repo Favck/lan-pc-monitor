@@ -7,8 +7,10 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.sql.Types;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -17,13 +19,13 @@ public class DataBaseManager {
     private static String url;
     private static String user;
     private static String password;
-    private static final Logger LOG = Logger.getLogger(TcpServer.class.getName());
+    private static final Logger LOG = Logger.getLogger(DataBaseManager.class.getName());
 
 
     public DataBaseManager(String url, String user, String password){
         this.url = url;
         this.user = user;
-        this.password = url;
+        this.password = password;
     }
 
 
@@ -157,7 +159,7 @@ public class DataBaseManager {
             WHERE id = ?;
         """;
 
-        try(Connection conn = DriverManager.getConnection(url, user, sql);
+        try(Connection conn = DriverManager.getConnection(url, user, password);
             PreparedStatement pstmt = conn.prepareStatement(sql)){
             pstmt.setString(1, newName);
             pstmt.setObject(2, id);
@@ -166,7 +168,35 @@ public class DataBaseManager {
         }catch(SQLException e){
             LOG.log(Level.SEVERE, "Ошибка при обновлении diplay_name", e);
         }
-
     }
 
+    public Map<UUID, Map<String, Object>> getAllComputers(){
+        String sql = """
+            SELECT * FROM computers;
+        """;
+        Map<UUID, Map<String, Object>> computers = new ConcurrentHashMap<>();
+        try(Connection conn = DriverManager.getConnection(url, user, password);
+         Statement stmt = conn.createStatement()){
+            ResultSet rs = stmt.executeQuery(sql);
+            
+            while (rs.next()) {
+                Map<String, Object> computer = new HashMap<>();
+                UUID id = rs.getObject("id", UUID.class);
+                String hostname = rs.getString("hostname");
+                String displayName = rs.getString("display_name");
+                String macAddress = rs.getString("mac_addres");
+                computer.put("id", id);
+                computer.put("hostname", hostname);
+                computer.put("display_name", displayName);
+                computer.put("mac_address", macAddress);
+                computers.put(id, computer);
+            }
+            LOG.info(computers.isEmpty() ? "В таблице нету данных о пк": "Данные о пк загружены");
+            return computers;
+        }catch(SQLException e){
+            LOG.log(Level.SEVERE, "Ошибка при загрузке данных из бд", e);
+            return computers;
+        }
+        
+    }
 }

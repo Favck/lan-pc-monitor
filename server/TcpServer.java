@@ -28,11 +28,12 @@ public class TcpServer {
     private final Map<UUID, Map<String, Object>> latestMetrics = new ConcurrentHashMap<>();
     private final Map<UUID, Map<String, Object>> computers = new ConcurrentHashMap<>();
     private final Map<UUID, String> pendingComands = new ConcurrentHashMap<>();
-
+    private final Map<UUID, Long> lastSeen = new ConcurrentHashMap<>();
 
     public TcpServer(int port, DataBaseManager bd){
         this.port = port;
         this.managerBd = bd;
+        this.computers.putAll(bd.getAllComputers());
     }
 
     public void start() throws IOException{
@@ -74,6 +75,7 @@ public class TcpServer {
                         handleMetric(data); 
                         UUID uuid = UUID.fromString((String) data.get("id"));
                         String command = pendingComands.remove(uuid);
+                        lastSeen.put(uuid, System.currentTimeMillis());
                         out.write(command == null ? "OK" : command);
                         out.newLine();
                         out.flush();
@@ -84,22 +86,26 @@ public class TcpServer {
                         break;
                 }
 
-                LOG.info("Сервер успешно обработал клиента");
+                LOG.fine("Сервер успешно обработал клиента");
             }catch(Exception e){
                 // out.write("ERROR");
                 LOG.log(Level.SEVERE, "Ошибка при чтении метрик.", e);
             }
-            }
+        }
 
         }catch(IOException e){
             LOG.log(Level.SEVERE, "Ошибка сервера при работае с клиентом", e);
+        }finally {
+            LOG.info("Клиент отключился: " + socket.getRemoteSocketAddress());
         }
     }
 
 
     public void handleMetric(Map<String, Object> data){
         managerBd.addMetrics(data);
-        latestMetrics.put(UUID.fromString((String) data.get("id")), data);
+        UUID id = UUID.fromString((String) data.get("id"));
+        latestMetrics.put(id, data);
+        
     }
 
     public void handleRegister(Map<String, Object> data){
@@ -112,7 +118,9 @@ public class TcpServer {
         }
     }
             
-
+    public void stop(){
+        System.exit(0);
+    }
     public Map<UUID, Map<String, Object>> getComputers() {
         return computers;
     }
@@ -123,6 +131,10 @@ public class TcpServer {
 
     public Map<UUID, String> getPendingComands() {
         return pendingComands;
+    }
+
+    public Map<UUID, Long> getLastSeen(){
+        return lastSeen;
     }
 
 }

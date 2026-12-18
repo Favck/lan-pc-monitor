@@ -122,6 +122,11 @@
             background: currentColor;
         }
 
+        .connection-status.unknown {
+            background: #eef0f3;
+            color: #525c69;
+        }
+
         .connection-status.online {
             background: #e6f4ea;
             color: #176634;
@@ -249,7 +254,7 @@
                 <h2 class="computer-title">
                     <button type="button" class="display-name" title="Переименовать компьютер"></button>
                 </h2>
-                <span class="connection-status" role="status" aria-label="Статус компьютера">OFFLINE</span>
+                <span class="connection-status unknown" role="status" aria-label="Статус компьютера">НЕТ ДАННЫХ</span>
             </div>
 
             <form class="name-form" hidden>
@@ -307,7 +312,6 @@
         const template = document.getElementById("computer-template");
         const cards = new Map();
         const pollIntervalMs = 5000;
-        const missedPollLimit = 2;
         let nameRevision = 0;
 
         async function fetchJson(url, signal) {
@@ -319,31 +323,11 @@
         }
 
         function setOnline(entry, online) {
-            const label = online ? "ONLINE" : "OFFLINE";
-            if (entry.connectionStatus.textContent !== label) {
-                entry.connectionStatus.textContent = label;
-                entry.connectionStatus.classList.toggle("online", online);
-            }
-        }
-
-        function updateConnectionStatus(entry, metrics) {
-            if (metrics !== undefined) {
-                const previousSnapshot = entry.metricsSnapshot;
-                const snapshot = metrics === null
-                    ? null
-                    : JSON.stringify(metrics, Object.keys(metrics).sort());
-                entry.metricsSnapshot = snapshot;
-
-                // Первый ответ может содержать метрики от уже отключённого агента.
-                if (previousSnapshot !== undefined && snapshot !== null && snapshot !== previousSnapshot) {
-                    entry.missedPolls = 0;
-                    setOnline(entry, true);
-                    return;
-                }
-            }
-
-            entry.missedPolls++;
-            if (entry.missedPolls >= missedPollLimit) setOnline(entry, false);
+            const status = entry.connectionStatus;
+            const known = typeof online === "boolean";
+            status.textContent = !known ? "НЕТ ДАННЫХ" : online ? "ONLINE" : "OFFLINE";
+            status.classList.toggle("online", online === true);
+            status.classList.toggle("unknown", !known);
         }
 
         function createCard(id) {
@@ -360,9 +344,7 @@
             const powerStatus = card.querySelector(".power-status");
             const entry = {
                 card, title, save,
-                connectionStatus: card.querySelector(".connection-status"),
-                metricsSnapshot: undefined,
-                missedPolls: 0
+                connectionStatus: card.querySelector(".connection-status")
             };
 
             function closeEditor() {
@@ -434,7 +416,6 @@
                         return;
                     }
 
-                    setOnline(entry, false);
                     for (const control of powerButtons) control.disabled = true;
                     powerStatus.textContent = "Отправка команды…";
                     const controller = new AbortController();
@@ -485,7 +466,9 @@
 
                 for (const computer of computers) {
                     const existing = cards.get(computer.id);
-                    const {card, title, save} = existing ?? createCard(computer.id);
+                    const entry = existing ?? createCard(computer.id);
+                    const {card, title, save} = entry;
+                    setOnline(entry, computer.online);
 
                     if (!existing || (revision === nameRevision && !save.disabled)) {
                         title.textContent = computer.display_name || computer.hostname || "Без имени";
@@ -498,7 +481,7 @@
 
             for (const [id, entry] of cards) {
                 const metrics = metricsAvailable ? (metricsById?.[id] ?? null) : undefined;
-                updateConnectionStatus(entry, metrics);
+                if (!computersAvailable) setOnline(entry, undefined);
                 if (!metricsAvailable) continue;
 
                 for (const tile of entry.card.querySelectorAll("[data-metric]")) {

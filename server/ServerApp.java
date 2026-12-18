@@ -17,18 +17,28 @@ public class ServerApp {
 
     private static final Logger SERVER_LOG = Logger.getLogger("server");
     public static void main(String[] args) {
-        Dotenv dotenv =  Dotenv.load();
+        try{
+            configureLogging();
+        }catch(IOException e){
+            SERVER_LOG.log(Level.SEVERE, "Ошибка при создании логгера", e);
+        }
+        
+        Dotenv dotenv = Dotenv.load();
         DataBaseManager bd = new DataBaseManager(dotenv.get("url"), dotenv.get("user"), dotenv.get("password"));
-
-        TcpServer server = new TcpServer(8000, bd);
+        bd.initTable();
+        TcpServer server = new TcpServer(Integer.parseInt(dotenv.get("TCP_PORT")), bd);
         WebServer web = new WebServer(server, bd);
         web.start();
         try{
-            configureLogging();
+            
             getInfoIp();
+            ConsoleController console = new ConsoleController(server, new ConsoleView());
+            Thread consoleThread = new Thread(console::start);
+            consoleThread.setDaemon(true);
+            consoleThread.start();
             server.start();
         }catch(Exception e){
-            e.printStackTrace();
+            SERVER_LOG.log(Level.SEVERE, "Ошибка запуска сервера", e);
         }
     }
 
@@ -47,13 +57,38 @@ public class ServerApp {
     }
 
     private static void configureLogging() throws IOException{
-        //TODO: Разделить логи на файлы
+        System.setProperty(
+            "java.util.logging.SimpleFormatter.format",
+            "[%1$tT] [%4$s] %5$s%6$s%n"
+        );
+        //Логи для сервера
         Files.createDirectories(Path.of("logs"));
         FileHandler file = new FileHandler("logs/server-%g.log", 1_000_000, 3, true);
         file.setEncoding("UTF-8");
         file.setFormatter(new SimpleFormatter());
-        file.setLevel(Level.INFO);
-
+        file.setLevel(Level.FINE);
         SERVER_LOG.addHandler(file);
+        SERVER_LOG.setLevel(Level.FINE);
+        //Логгер для бд
+        Logger dbLogger = Logger.getLogger(DataBaseManager.class.getName());
+        FileHandler dbFile = new FileHandler(
+            "logs/database-%g.log", 1_000_000, 3, true
+        );
+        dbFile.setEncoding("UTF-8");
+        dbFile.setFormatter(new SimpleFormatter());
+        dbFile.setLevel(Level.INFO);
+        dbLogger.addHandler(dbFile);
+
+
+        //Логи для ошибок
+        FileHandler errorFile = new FileHandler(
+            "logs/errors-%g.log", 1_000_000, 3, true
+        );
+
+        errorFile.setEncoding("UTF-8");
+        errorFile.setFormatter(new SimpleFormatter());
+        errorFile.setLevel(Level.SEVERE);
+
+        SERVER_LOG.addHandler(errorFile);
     }
 }

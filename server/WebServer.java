@@ -10,19 +10,24 @@ import java.util.logging.Logger;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpServer;
 
+import io.github.cdimascio.dotenv.Dotenv;
+
 public class WebServer {
     private TcpServer tcp;
     private DataBaseManager bd;
     ObjectMapper mapper = new ObjectMapper();
     private static final Logger LOG = Logger.getLogger(WebServer.class.getName());
+    private Dotenv dotenv = Dotenv.load();
+
     public WebServer(TcpServer tcp, DataBaseManager bd){
         this.tcp = tcp;
         this.bd = bd;
     }
 
     public void start(){
+        
         try{
-        HttpServer server = HttpServer.create(new InetSocketAddress(8080), 0);
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", Integer.parseInt(dotenv.get("HTTP_PORT"))), 0);
 
         server.createContext("/", exchange -> {
 
@@ -47,7 +52,14 @@ public class WebServer {
         
         server.createContext("/api/computers", exchange -> {
 
-            byte[] data = mapper.writeValueAsBytes(tcp.getComputers());
+            Map<UUID,Map<String,Object>> computers = tcp.getComputers();
+            
+            computers.forEach((uuid, computer) ->{
+                boolean online = System.currentTimeMillis() - tcp.getLastSeen().getOrDefault(uuid, 0L) < Integer.parseInt(dotenv.get("OFFLINE_TIMEOUT"));
+                computer.put("online", online);
+            });
+            byte[] data = mapper.writeValueAsBytes(computers);
+            
             exchange.getResponseHeaders().set(
                     "Content-Type", "application/json"
             );
