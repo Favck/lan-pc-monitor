@@ -184,6 +184,12 @@
             cursor: wait;
         }
 
+        .power-controls .delete-computer {
+            margin-left: auto;
+            color: #b31522;
+            border-color: currentColor;
+        }
+
         .name-status,
         .power-status {
             font-size: 13px;
@@ -233,6 +239,65 @@
             height: 100%;
             background: #c91b29;
         }
+        .overview, .history-heading, .legend, .filters {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 12px 20px;
+        }
+        .overview, .history-heading { justify-content: space-between; }
+        .overview { margin-bottom: 22px; }
+        .overview .subtitle, .history h2, .history h3 { margin: 0; }
+        .uptime, .history { font-variant-numeric: tabular-nums; }
+        .uptime { font-size: 14px; }
+        .history {
+            margin-top: 24px;
+            padding: clamp(14px, 2vw, 24px);
+            border: 1px solid #ddd;
+            border-radius: 12px;
+        }
+        .history h2 { font-size: 21px; }
+        .history h3 { font-size: 17px; }
+        .filters, .filters label { min-width: 0; max-width: 100%; }
+        .filters label { display: grid; gap: 5px; font-size: 13px; color: #555; }
+        .filters select {
+            width: 100%;
+            max-width: 260px;
+            font: inherit;
+            font-size: 15px;
+            color: #111;
+            padding: 7px;
+            background: white;
+            border: 1px solid #aaa;
+            border-radius: 6px;
+        }
+        .legend { margin: 20px 0 8px; font-size: 14px; font-weight: bold; }
+        .legend label { cursor: pointer; }
+        .legend input { accent-color: currentColor; vertical-align: middle; }
+        #chart { display: block; width: 100%; height: 230px; }
+        .note, #readout { font-size: 13px; line-height: 1.5; color: #535963; }
+        #readout { min-height: 22px; margin: 4px 0; }
+        #timeline { width: 100%; margin: 0; height: 24px; accent-color: #c91b29; cursor: grab; }
+        #timeline:active { cursor: grabbing; }
+        #timeline:disabled { cursor: default; }
+        .timeline-caption {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 6px;
+            margin: 0 0 16px;
+        }
+        #latest { background: none; border: 0; padding: 4px 0; font: inherit; color: #b31522; cursor: pointer; }
+        #latest:disabled { color: #535963; cursor: default; }
+        .journal { border-top: 1px solid #ddd; padding-top: 18px; }
+        .scroll { overflow: auto; max-height: 320px; }
+        .journal table { width: 100%; border-collapse: collapse; text-align: left; white-space: nowrap; font-size: 14px; }
+        .journal th, .journal td { padding: 10px 12px; border-bottom: 1px solid #eee; }
+        .journal th { position: sticky; top: 0; background: #f5f5f5; }
+        .alarm, .metric.overload .metric-value { color: #b31522; font-weight: bold; }
+        .metric.overload { background: #ffebed; }
+        .history > .note { margin-bottom: 0; }
     </style>
 </head>
 
@@ -240,11 +305,51 @@
 
     <h1>LAN Monitor</h1>
 
-    <p class="subtitle" id="status" role="status">
-        Загрузка компьютеров...
-    </p>
+    <div class="overview">
+        <p class="subtitle" id="status" role="status">Загрузка компьютеров…</p>
+        <span class="uptime">Сервер доступен <strong id="server-time">—</strong></span>
+    </div>
 
     <div id="computers"></div>
+
+    <section class="history" aria-labelledby="history-title">
+        <div class="history-heading">
+            <h2 id="history-title">История нагрузки</h2>
+            <div class="filters">
+                <label>Компьютер<select id="device"></select></label>
+                <label>Период
+                    <select id="period">
+                        <option value="300">5 минут</option>
+                        <option value="900">15 минут</option>
+                        <option value="3600">1 час</option>
+                        <option value="21600">6 часов</option>
+                        <option value="86400">24 часа</option>
+                    </select>
+                </label>
+            </div>
+        </div>
+        <div class="legend" id="legend"></div>
+        <canvas id="chart" role="img" aria-label="График нагрузки в процентах"></canvas>
+        <p id="readout"></p>
+        <input id="timeline" type="range" disabled aria-label="Прокрутка истории нагрузки">
+        <div class="timeline-caption note">
+            <span id="time-window"></span>
+            <button type="button" id="latest" disabled>Последние данные</button>
+        </div>
+        <div class="journal">
+            <h3>Журнал инцидентов <span id="count"></span></h3>
+            <p class="note">CPU или RAM от 90%. Последовательные превышения по одному ресурсу объединяются.</p>
+            <div class="scroll">
+                <table id="events" hidden>
+                    <thead><tr><th>Начало</th><th>Ресурс</th><th>Пик</th><th>Длительность</th><th>Состояние</th></tr></thead>
+                    <tbody></tbody>
+                </table>
+                <p id="empty" class="note"></p>
+            </div>
+        </div>
+        <p class="note">Время доступности отсчитывается с начала непрерывного наблюдения в браузере. История за последние сутки загружается с сервера. В пропусках нет замеров.</p>
+        <p class="note" id="history-status" role="status" hidden></p>
+    </section>
 
     <template id="computer-template">
 
@@ -270,6 +375,7 @@
             <p class="info"><strong>Hostname:</strong> <span class="hostname"></span></p>
             <p class="info"><strong>MAC:</strong> <span class="mac-address"></span></p>
 
+            <p class="info uptime"><strong>В сети:</strong> <span class="device-time">—</span></p>
             <div class="metrics">
 
                 <div class="metric" data-metric="cpuPercent">
@@ -295,6 +401,7 @@
             <div class="power-controls">
                 <button type="button" data-power-action="reboot">Перезагрузить</button>
                 <button type="button" data-power-action="shutdown">Выключить</button>
+                <button type="button" class="delete-computer" hidden>Удалить</button>
             </div>
             <p class="power-status" role="status"></p>
 
@@ -313,6 +420,7 @@
         const cards = new Map();
         const pollIntervalMs = 5000;
         let nameRevision = 0;
+        let deleteRevision = 0;
 
         async function fetchJson(url, signal) {
             const response = await fetch(url, {cache: "no-store", signal});
@@ -328,6 +436,15 @@
             status.textContent = !known ? "НЕТ ДАННЫХ" : online ? "ONLINE" : "OFFLINE";
             status.classList.toggle("online", online === true);
             status.classList.toggle("unknown", !known);
+            entry.online = online;
+            entry.deleteButton.hidden = !known;
+            if (entry.waitingSince && (online === false || Date.now() - entry.waitingSince >= 20000)) {
+                entry.waitingSince = null;
+                entry.powerStatus.textContent = online === false
+                    ? "Компьютер отключился, но остался в списке. Повторите удаление."
+                    : "Удаление пока не подтверждено. Проверьте состояние агента.";
+                for (const control of entry.controls) control.disabled = false;
+            }
         }
 
         function createCard(id) {
@@ -342,8 +459,10 @@
             const status = form.querySelector(".name-status");
             const powerButtons = card.querySelectorAll("[data-power-action]");
             const powerStatus = card.querySelector(".power-status");
+            const deleteButton = card.querySelector(".delete-computer");
+            const controls = [...powerButtons, deleteButton];
             const entry = {
-                card, title, save,
+                card, title, save, deleteButton, controls, powerStatus, waitingSince: null,
                 connectionStatus: card.querySelector(".connection-status")
             };
 
@@ -410,13 +529,55 @@
                 }
             });
 
+            deleteButton.addEventListener("click", async () => {
+                const action = entry.online ? "Остановить агент и удалить" : "Удалить";
+                if (!window.confirm(`${action} компьютер «${title.textContent}» из списка вместе со всей историей метрик? Это действие нельзя отменить.`)) return;
+
+                for (const control of controls) control.disabled = true;
+                powerStatus.textContent = "Удаление…";
+                const controller = new AbortController();
+                const timeout = setTimeout(() => controller.abort(), 10000);
+                try {
+                    const response = await fetch(computerUrl, {
+                        method: "DELETE",
+                        signal: controller.signal
+                    });
+                    if (response.status === 202) {
+                        entry.waitingSince = Date.now();
+                        powerStatus.textContent = "Ожидание остановки агента…";
+                    } else if (response.status === 204) {
+                        deleteRevision++;
+                        if (cards.get(id) === entry) {
+                            card.remove();
+                            cards.delete(id);
+                            refreshHistory();
+                            document.getElementById("status").textContent =
+                                "Зарегистрированные компьютеры: " + cards.size;
+                        }
+                    } else {
+                        powerStatus.textContent = response.status === 404
+                            ? "Компьютер уже отсутствует на сервере."
+                            : response.status === 500
+                            ? "Сервер не смог удалить компьютер. Проверьте журнал сервера."
+                            : `Не удалось удалить компьютер (HTTP ${response.status})`;
+                    }
+                } catch {
+                    powerStatus.textContent = "Не удалось получить ответ сервера";
+                } finally {
+                    clearTimeout(timeout);
+                    if (!entry.waitingSince) {
+                        for (const control of controls) control.disabled = false;
+                    }
+                }
+            });
+
             for (const button of powerButtons) {
                 button.addEventListener("click", async () => {
                     if (!window.confirm(`${button.textContent} компьютер «${title.textContent}»?`)) {
                         return;
                     }
 
-                    for (const control of powerButtons) control.disabled = true;
+                    for (const control of controls) control.disabled = true;
                     powerStatus.textContent = "Отправка команды…";
                     const controller = new AbortController();
                     const timeout = setTimeout(() => controller.abort(), 10000);
@@ -433,7 +594,7 @@
                         powerStatus.textContent = "Ответ сервера не получен";
                     } finally {
                         clearTimeout(timeout);
-                        for (const control of powerButtons) control.disabled = false;
+                        for (const control of controls) control.disabled = false;
                     }
                 });
             }
@@ -445,10 +606,12 @@
 
         async function loadComputers(signal) {
             const revision = nameRevision;
+            const deletion = deleteRevision;
             const [computersResult, metricsResult] = await Promise.allSettled([
                 fetchJson("/api/computers", signal),
                 fetchJson("/api/metrics", signal)
             ]);
+            if (deletion !== deleteRevision) return;
             const computersAvailable = computersResult.status === "fulfilled";
             const metricsAvailable = metricsResult.status === "fulfilled";
             const metricsById = metricsAvailable ? metricsResult.value : null;
@@ -482,11 +645,12 @@
             for (const [id, entry] of cards) {
                 const metrics = metricsAvailable ? (metricsById?.[id] ?? null) : undefined;
                 if (!computersAvailable) setOnline(entry, undefined);
-                if (!metricsAvailable) continue;
+                const current = entry.online === true ? metrics : null;
 
                 for (const tile of entry.card.querySelectorAll("[data-metric]")) {
-                    const value = metrics?.[tile.dataset.metric];
+                    const value = current?.[tile.dataset.metric];
                     const available = Number.isFinite(value) && value >= 0 && value <= 100;
+                    tile.classList.toggle("overload", available && tile.dataset.metric !== "diskPercent" && value >= threshold);
                     tile.querySelector(".metric-value").textContent =
                         available ? formatPercent.format(value / 100) : "—";
                     tile.querySelector(".progress-fill").style.width =
@@ -494,6 +658,8 @@
                 }
             }
 
+            recordPoll(computersAvailable || metricsAvailable);
+            refreshHistory();
             document.getElementById("status").textContent =
                 computersAvailable && metricsAvailable
                     ? "Зарегистрированные компьютеры: " + cards.size
@@ -514,6 +680,304 @@
             }
         }
 
+        const threshold = 90;
+        const maxGap = 15; // seconds between observations
+        const device = document.getElementById("device");
+        const period = document.getElementById("period");
+        const chart = document.getElementById("chart");
+        const readout = document.getElementById("readout");
+        const events = document.getElementById("events");
+        const series = [
+            {key: "cpuPercent", name: "CPU", color: "#bc1e30"},
+            {key: "ramLoadPercent", name: "RAM", color: "#205cc2"},
+            {key: "diskPercent", name: "Диск", color: "#007861"}
+        ];
+        for (const item of series) {
+            const label = document.createElement("label");
+            label.style.color = item.color;
+            item.toggle = document.createElement("input");
+            item.toggle.type = "checkbox";
+            item.toggle.checked = true;
+            item.toggle.addEventListener("change", () => drawChart());
+            label.append(item.toggle, " " + item.name);
+            document.getElementById("legend").append(label);
+        }
+
+        const observations = {last: 0, serverSince: null};
+
+        function duration(seconds) {
+            return [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60]
+                .map(n => String(n).padStart(2, "0")).join(":");
+        }
+
+        function renderUptimes() {
+            const now = Math.floor(Date.now() / 1000);
+            const fresh = now >= observations.last && now - observations.last <= maxGap;
+            const elapsed = since => fresh && since != null && since <= now ? duration(now - since) : "—";
+            document.getElementById("server-time").textContent = elapsed(observations.serverSince);
+            for (const entry of cards.values()) {
+                entry.card.querySelector(".device-time").textContent = elapsed(entry.onlineSince);
+            }
+        }
+
+        function tickUptimes() {
+            renderUptimes();
+            setTimeout(tickUptimes, 1000 - Date.now() % 1000);
+        }
+
+        function recordPoll(serverAvailable) {
+            const now = Math.floor(Date.now() / 1000);
+            const gap = now < observations.last || now - observations.last > maxGap;
+            observations.last = now;
+            observations.serverSince = serverAvailable ? (gap ? now : observations.serverSince ?? now) : null;
+
+            for (const entry of cards.values()) {
+                entry.onlineSince = entry.online === true ? (gap ? now : entry.onlineSince ?? now) : null;
+            }
+            renderUptimes();
+        }
+
+        // Rebuild intervals from the saved samples, including starts before the selected period.
+        function incidents(rows, start, observedAt) {
+            const result = [];
+            for (const index of [1, 2]) {
+                let active = null;
+                for (const row of rows) {
+                    const time = row[0], value = row[index];
+                    if (active && (time - active.end > maxGap || value === null || value < threshold)) {
+                        const lost = time - active.end > maxGap || value === null;
+                        active.status = lost ? "Нет данных" : "Завершён";
+                        if (!lost) active.end = time;
+                        active = null;
+                    }
+                    if (value >= threshold) {
+                        if (!active) {
+                            active = {start: time, resource: series[index - 1].name, peak: value, status: "Активен"};
+                            result.push(active);
+                        }
+                        active.peak = Math.max(active.peak, value);
+                        active.end = time;
+                    }
+                }
+                if (active && (observedAt - active.end > maxGap || cards.get(device.value)?.online === false)) {
+                    active.status = "Нет данных";
+                }
+            }
+            return result.filter(event => event.end >= start).sort((a, b) => b.start - a.start);
+        }
+
+        function clock(time) {
+            return new Date(time * 1000).toTimeString().slice(0, 8);
+        }
+
+        let visibleRows = [];
+        let startTime = 0;
+        const timeline = document.getElementById("timeline");
+        const latest = document.getElementById("latest");
+        const timeWindow = document.getElementById("time-window");
+        let pinnedEnd = null;
+        const historyStatus = document.getElementById("history-status");
+        let historyDevice = "";
+        let historyRows = [];
+        let historyFetchedAt = 0;
+        let historyRequest = null;
+        let nextHistoryRefresh = 0;
+
+        function setHistoryStatus(message) {
+            historyStatus.textContent = message;
+            historyStatus.hidden = !message;
+        }
+
+        async function refreshHistory() {
+            syncDevices();
+            const id = device.value;
+            if (id !== historyDevice) {
+                historyRequest?.abort();
+                historyRequest = null;
+                historyDevice = id;
+                historyRows = [];
+                historyFetchedAt = 0;
+                nextHistoryRefresh = 0;
+                pinnedEnd = null;
+                setHistoryStatus(id ? "Загрузка истории…" : "");
+            }
+            renderHistory();
+            if (!id || historyRequest || Date.now() < nextHistoryRefresh) return;
+
+            const controller = new AbortController();
+            historyRequest = controller;
+            const timeout = setTimeout(() => controller.abort(), 5000);
+            try {
+                const data = await fetchJson("/api/metrics/history/" + encodeURIComponent(id), controller.signal);
+                if (historyRequest !== controller || device.value !== id) return;
+                historyRows = data.filter(row => Array.isArray(row) && Number.isFinite(row[0]))
+                    .map(([time, ...values]) => [time, ...series.map((_, i) => {
+                        const value = values[i];
+                        return Number.isFinite(value) && value >= 0 && value <= 100 ? value : null;
+                    })]);
+                historyFetchedAt = Math.max(Math.floor(Date.now() / 1000), historyRows.at(-1)?.[0] ?? 0);
+                setHistoryStatus("");
+            } catch {
+                if (historyRequest !== controller || device.value !== id) return;
+                setHistoryStatus(historyFetchedAt
+                    ? "Не удалось обновить историю. Показаны последние загруженные замеры."
+                    : "Не удалось загрузить историю с сервера.");
+            } finally {
+                clearTimeout(timeout);
+                if (historyRequest === controller) {
+                    historyRequest = null;
+                    nextHistoryRefresh = Date.now() + 15000;
+                    renderHistory();
+                }
+            }
+        }
+
+        function updateTimeline(rows) {
+            const span = Number(period.value);
+            const last = Math.max(observations.last, rows.at(-1)?.[0] ?? 0);
+            const firstEnd = Math.min(last, (rows[0]?.[0] ?? last) + span);
+            if (firstEnd === last || pinnedEnd >= last) pinnedEnd = null;
+            const end = pinnedEnd === null ? last : Math.max(firstEnd, pinnedEnd);
+            timeline.min = firstEnd;
+            timeline.max = last;
+            timeline.value = end;
+            timeline.disabled = firstEnd === last;
+            latest.disabled = pinnedEnd === null;
+            latest.textContent = latest.disabled ? "Последние данные" : "К последним данным →";
+            startTime = end - span;
+            const stamp = t => new Date(t * 1000).toLocaleDateString("ru-RU", {day: "2-digit", month: "2-digit"}) + " " + clock(t);
+            timeWindow.textContent = last ? stamp(startTime) + " — " + stamp(end) : "Нет замеров";
+            timeline.setAttribute("aria-valuetext", timeWindow.textContent);
+            timeline.title = timeline.disabled ? "Вся доступная история уже на графике" : "Переместить интервал";
+            return end;
+        }
+
+        function syncDevices() {
+            for (const option of Array.from(device.options)) {
+                if (!cards.has(option.value)) option.remove();
+            }
+            let index = 0;
+            for (const [id, entry] of cards) {
+                const option = device.options[index++];
+                if (!option) device.add(new Option(entry.title.textContent, id));
+                else if (option.text !== entry.title.textContent) option.text = entry.title.textContent;
+            }
+            device.disabled = !cards.size;
+        }
+
+        function renderHistory() {
+            const rows = historyRows;
+            const endTime = updateTimeline(rows);
+            visibleRows = rows.filter(row => row[0] >= startTime && row[0] <= endTime);
+            drawChart();
+
+            const list = incidents(rows, startTime, historyFetchedAt).filter(event => event.start <= endTime);
+            const empty = document.getElementById("empty");
+            document.getElementById("count").textContent = "(" + list.length + ")";
+            events.hidden = !list.length;
+            empty.hidden = !!list.length;
+            empty.textContent = visibleRows.some(row => row[1] !== null || row[2] !== null)
+                ? "За выбранный период перегрузок не обнаружено." : "Нет замеров CPU и RAM за выбранный период.";
+            const body = events.tBodies[0];
+            body.replaceChildren();
+            for (const event of list) {
+                const tr = body.insertRow();
+                const date = new Date(event.start * 1000).toLocaleDateString("ru-RU", {day: "2-digit", month: "2-digit"});
+                for (const text of [date + " " + clock(event.start), event.resource, formatPercent.format(event.peak / 100),
+                    duration(event.end - event.start), event.status]) {
+                    tr.insertCell().textContent = text;
+                }
+                if (event.status === "Активен") tr.lastChild.className = "alarm";
+            }
+        }
+
+        function drawChart(pointer) {
+            const width = chart.clientWidth, height = chart.clientHeight;
+            if (!width || !height) return;
+            const scale = window.devicePixelRatio || 1;
+            chart.width = width * scale;
+            chart.height = height * scale;
+            const ctx = chart.getContext("2d");
+            ctx.scale(scale, scale);
+            const left = 44, right = width - 10, bottom = height - 28;
+            const span = Number(period.value);
+            const x = t => left + (t - startTime) / span * (right - left);
+            const y = v => bottom - v / 100 * (bottom - 12);
+            ctx.font = "12px Arial";
+            ctx.fillStyle = "#555";
+            ctx.textAlign = "right";
+            for (const level of [0, 25, 50, 75, 100]) {
+                ctx.fillText(level + "%", left - 7, y(level) + 4);
+                ctx.fillStyle = "#e4e6ea";
+                ctx.fillRect(left, y(level), right - left, 1);
+                ctx.fillStyle = "#555";
+            }
+            const ticks = Math.max(2, Math.min(8, Math.floor((right - left) / 80)));
+            for (let i = 0; i <= ticks; i++) {
+                const t = startTime + span * i / ticks;
+                ctx.textAlign = !i ? "left" : i === ticks ? "right" : "center";
+                ctx.fillText(clock(t), x(t), height - 6);
+            }
+            let hasData = false;
+            series.forEach((item, index) => {
+                if (!item.toggle.checked) return;
+                ctx.strokeStyle = item.color;
+                ctx.lineWidth = 2;
+                ctx.lineJoin = ctx.lineCap = "round";
+                ctx.beginPath();
+                let last = null;
+                for (const row of visibleRows) {
+                    const t = row[0], v = row[index + 1];
+                    if (v === null) { last = null; continue; }
+                    if (last === null || t - last > maxGap) ctx.moveTo(x(t), y(v));
+                    ctx.lineTo(x(t), y(v));
+                    last = t;
+                    hasData = true;
+                }
+                ctx.stroke();
+            });
+            if (!hasData) {
+                ctx.textAlign = "center";
+                ctx.fillText(!series.some(item => item.toggle.checked) ? "Выберите показатель" : "Нет замеров", (left + right) / 2, y(50));
+                readout.textContent = "";
+                return;
+            }
+            let sample = visibleRows.at(-1);
+            if (pointer !== undefined) {
+                sample = visibleRows.reduce((a, b) => Math.abs(x(a[0]) - pointer) <= Math.abs(x(b[0]) - pointer) ? a : b);
+                ctx.fillStyle = "#9298a0";
+                ctx.fillRect(x(sample[0]), 12, 1, bottom - 12);
+            }
+            const labels = [clock(sample[0])];
+            series.forEach((item, index) => {
+                if (!item.toggle.checked) return;
+                const v = sample[index + 1];
+                labels.push(item.name + " " + (v === null ? "—" : formatPercent.format(v / 100)));
+                if (v === null) return;
+                ctx.fillStyle = item.color;
+                ctx.beginPath();
+                ctx.arc(x(sample[0]), y(v), 3, 0, Math.PI * 2);
+                ctx.fill();
+            });
+            readout.textContent = labels.join("  ·  ");
+        }
+
+        timeline.addEventListener("input", () => {
+            pinnedEnd = timeline.valueAsNumber === Number(timeline.max) ? null : timeline.valueAsNumber;
+            renderHistory();
+        });
+        function showLatest() {
+            pinnedEnd = null;
+            renderHistory();
+        }
+        latest.addEventListener("click", showLatest);
+        device.addEventListener("change", refreshHistory);
+        period.addEventListener("change", showLatest);
+        chart.addEventListener("pointermove", e => drawChart(e.offsetX));
+        chart.addEventListener("pointerleave", () => drawChart());
+        new ResizeObserver(() => drawChart()).observe(chart);
+
+        tickUptimes();
         update();
 
     </script>

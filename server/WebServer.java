@@ -3,6 +3,7 @@ package server;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.InetSocketAddress;
+import java.sql.SQLException;
 import java.util.Map;
 import java.util.UUID;
 import java.util.logging.Level;
@@ -113,9 +114,58 @@ public class WebServer {
                 }
                 
 
+            }else if ("DELETE".equals(method)) {
+
+                String[] parts = path.split("/");
+                UUID uuid = UUID.fromString(parts[3]);
+
+                if (!tcp.getComputers().containsKey(uuid)) {
+                    exchange.sendResponseHeaders(404, -1);// такого компьютера нету
+                }else {
+                    boolean online = System.currentTimeMillis()
+                        - tcp.getLastSeen().getOrDefault(uuid, 0L)
+                        < Integer.parseInt(dotenv.get("OFFLINE_TIMEOUT"));
+
+                    if (online) {
+                        tcp.getPendingComands().put(uuid, "STOP_AGENT");
+                        exchange.sendResponseHeaders(202, -1); //компьютер оналайн, запрос на удаление в очереди.
+
+                    } else if (tcp.deleteComputer(uuid)) {
+                        exchange.sendResponseHeaders(204, -1); //компьютер оффлайн и успешно удалён
+
+                    } else {
+                        exchange.sendResponseHeaders(500, -1); // ошибка
+                    }
+                }
             }
             exchange.close();
         });
+
+        server.createContext("/api/metrics/history/", exchange -> {
+            try {
+                if (!"GET".equals(exchange.getRequestMethod())) {
+                    exchange.sendResponseHeaders(405, -1);//
+                    return;
+                }
+
+                String path = exchange.getRequestURI().getPath();
+                UUID uuid = UUID.fromString(
+                        path.substring("/api/metrics/history/".length())
+                );
+
+                byte[] data = mapper.writeValueAsBytes(bd.getMetricHistory(uuid));
+                exchange.getResponseHeaders().set("Content-Type", "application/json");
+                exchange.sendResponseHeaders(200, data.length);
+                exchange.getResponseBody().write(data);
+            } catch (IllegalArgumentException e) {
+                exchange.sendResponseHeaders(400, -1);
+            } catch (SQLException e) {
+                LOG.log(Level.SEVERE, "Не удалось загрузить историю метрик", e);
+                exchange.sendResponseHeaders(500, -1);
+            } finally {
+                exchange.close();
+            }
+    });
 
         server.start();
 

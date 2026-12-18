@@ -142,6 +142,12 @@ public class ServerClient {
             case "SHUTDOWN":
                 PowerManager.shutdownPc();
                 break;
+            case "STOP_AGENT":
+                LOG.info("Завершение работы агента по команде сервера");
+                send("{\"type\":\"AGENT_STOPPED\"}");
+                disconnect();
+                System.exit(0);
+                break;
             default:
                 throw new IOException("Ошибка чтения ответа от сервера");
         }

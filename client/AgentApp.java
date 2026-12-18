@@ -22,11 +22,19 @@ public class AgentApp {
     
     private static void configureLogging(){
         try{
-        for (Handler handler : Logger.getLogger("").getHandlers()) {
-            if (handler instanceof ConsoleHandler) {
-                handler.setEncoding("UTF-8");
+            System.setProperty(
+            "java.util.logging.SimpleFormatter.format",
+            "[%1$tT] [%4$s] %5$s%6$s%n");
+
+
+            for (Handler handler : Logger.getLogger("").getHandlers()) {
+                if (handler instanceof ConsoleHandler) {
+                    handler.setEncoding("UTF-8");
+                    handler.setFormatter(new SimpleFormatter());
+                }
             }
-        }
+
+
             Files.createDirectories(Path.of("logs"));
             FileHandler file = new FileHandler("logs/agent-%g.log", 1_000_000, 3, true);
             file.setEncoding("UTF-8");

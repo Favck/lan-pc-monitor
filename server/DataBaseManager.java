@@ -7,7 +7,9 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.sql.Types;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -35,12 +37,14 @@ public class DataBaseManager {
             id,
             hostname,
             display_name,
-            mac_addres) 
+            mac_address)
         VALUES (?, ?, ?, ?)
-        ON CONFLICT (id) DO NOTHING;
+        ON CONFLICT (id) DO UPDATE
+        SET mac_address = COALESCE(EXCLUDED.mac_address, computers.mac_address)
+        RETURNING display_name;
         """;
 
-        if(map.isEmpty() || map == null){
+        if(map == null || map.isEmpty()){
             throw new IllegalArgumentException("Map не может быть пустой");
         }
 
@@ -50,20 +54,11 @@ public class DataBaseManager {
             PreparedStatement pstmt = conn.prepareStatement(sql)) {
             pstmt.setObject(1, UUID.fromString((String) map.get("id")));
             pstmt.setString(2, (String) map.get("hostname"));
-            pstmt.setString(3, (String) map.get("display_name"));
-            pstmt.setObject(4, map.get("mac_addres"), Types.OTHER);
-            if(pstmt.executeUpdate() == 1){
-                LOG.info("Успешное добавление компьютера");
-                return  displayName;
-            }
-
-            try( PreparedStatement select = conn.prepareStatement("SELECT display_name FROM computers WHERE id = ?")){
-                select.setObject(1, UUID.fromString((String) map.get("id")));
-
-                try(ResultSet res = select.executeQuery()){
-                    if(res.next()){
-                        return res.getString("display_name");
-                    }
+            pstmt.setString(3, displayName);
+            pstmt.setObject(4, map.get("mac_address"), Types.OTHER);
+            try (ResultSet res = pstmt.executeQuery()) {
+                if (res.next()) {
+                    return res.getString("display_name");
                 }
             }
             throw new SQLException("Компьютер не найден");
@@ -117,6 +112,35 @@ public class DataBaseManager {
         }
     }
 
+    public List<Object[]> getMetricHistory(UUID computerId) throws SQLException {
+        String sql = """
+            SELECT recorded_at, cpuPercent, ramLoadPercent, diskPercent
+            FROM metrics
+            WHERE computer_id = ?
+            AND recorded_at >= NOW() - INTERVAL '24 hours'
+            ORDER BY recorded_at
+            """;
+
+        List<Object[]> history = new ArrayList<>();
+
+        try (Connection conn = DriverManager.getConnection(url, user, password);
+            PreparedStatement stmt = conn.prepareStatement(sql)) {
+            stmt.setObject(1, computerId);
+
+            try (ResultSet rs = stmt.executeQuery()) {
+                while (rs.next()) {
+                    history.add(new Object[] {
+                        rs.getTimestamp("recorded_at").toInstant().getEpochSecond(),
+                        rs.getObject("cpuPercent"),
+                        rs.getObject("ramLoadPercent"),
+                        rs.getObject("diskPercent")
+                    });
+                }
+            }
+        }
+
+        return history;
+    }
 
     public void initTable(){
         String tablePC = """
@@ -124,7 +148,7 @@ public class DataBaseManager {
             id UUID PRIMARY KEY,
             hostname VARCHAR(100),
             display_name VARCHAR(100),
-            mac_addres MACADDR
+            mac_address MACADDR
             );
         """;
 
@@ -146,6 +170,8 @@ public class DataBaseManager {
                 Statement stmt = conn.createStatement()){
             stmt.execute(tablePC);
             stmt.execute(tableMetrics);
+            stmt.execute("ALTER TABLE metrics ADD COLUMN IF NOT EXISTS recorded_at TIMESTAMPTZ");
+            stmt.execute("ALTER TABLE metrics ALTER COLUMN recorded_at SET DEFAULT CURRENT_TIMESTAMP");
             LOG.info("Таблицы успешно созданы");
         }catch(SQLException e){
             LOG.log(Level.SEVERE, "Ошибка при создании таблиц", e);
@@ -184,7 +210,7 @@ public class DataBaseManager {
                 UUID id = rs.getObject("id", UUID.class);
                 String hostname = rs.getString("hostname");
                 String displayName = rs.getString("display_name");
-                String macAddress = rs.getString("mac_addres");
+                String macAddress = rs.getString("mac_address");
                 computer.put("id", id);
                 computer.put("hostname", hostname);
                 computer.put("display_name", displayName);
@@ -198,5 +224,29 @@ public class DataBaseManager {
             return computers;
         }
         
+    }
+
+    public boolean deleteComputer(UUID uuid){
+        String sql = "DELETE FROM computers WHERE id = ?";
+
+        try (Connection conn = DriverManager.getConnection(url, user, password);
+            PreparedStatement stmt = conn.prepareStatement(sql)) {
+
+            stmt.setObject(1, uuid);
+
+            int rows = stmt.executeUpdate();
+
+            if (rows > 0) {
+                LOG.info("Компьютер успешно удалён: " + uuid);
+                return true;
+            }
+
+            return false;
+
+        } catch (SQLException e) {
+            LOG.log(Level.SEVERE, "Ошибка при удалении компьютера", e);
+            return false;
+        }
+
     }
 }

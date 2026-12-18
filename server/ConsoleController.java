@@ -1,8 +1,17 @@
 package server;
 
+import java.util.Map;
+import java.util.UUID;
+import java.util.jar.Manifest;
+
+import io.github.cdimascio.dotenv.Dotenv;
+
 public class ConsoleController {
     TcpServer tcp;
     ConsoleView view;
+    private final long offlineTimeoutMs =
+        Long.parseLong(Dotenv.load().get("OFFLINE_TIMEOUT"));
+
     public ConsoleController(TcpServer server, ConsoleView view){
         this.tcp = server;
         this.view = view;
@@ -16,12 +25,21 @@ public class ConsoleController {
                 case "" -> { continue; }
                 case "help" -> view.printHelp();
                 case "status" -> {
-                    var computers = tcp.getComputers();
+
+                    Map<UUID, Map<String, Object>> computers = tcp.getComputers();
+                    long now = System.currentTimeMillis();
                     int online = 0;
-                    for (var computer : computers.values()) {
-                        if (Boolean.TRUE.equals(computer.get("online"))) online++;
+
+                    for (UUID uuid : computers.keySet()) {
+                        Long lastSeen = tcp.getLastSeen().get(uuid);
+                        if (lastSeen != null && now - lastSeen < offlineTimeoutMs) {
+                            online++;
+                        }
                     }
-                    long uptime = java.lang.management.ManagementFactory.getRuntimeMXBean().getUptime() / 1000;
+
+                    long uptime = java.lang.management.ManagementFactory
+                            .getRuntimeMXBean().getUptime() / 1000;
+
                     view.printStatus(computers.size(), online, uptime);
                 }
                 case "list" -> view.printList(tcp.getComputers());

@@ -38,7 +38,7 @@ public class TcpServer {
     }
 
     public void start() throws IOException{
-        ExecutorService workers = Executors.newFixedThreadPool(3);
+        ExecutorService workers = Executors.newFixedThreadPool(50);
         try (ServerSocket listener = new ServerSocket(port)) {
             LOG.info("Сервер ожидает на порту " + port);
             while (true) {
@@ -65,6 +65,7 @@ public class TcpServer {
             BufferedWriter out = new BufferedWriter(new OutputStreamWriter(socket.getOutputStream()));
 
             String request;
+            UUID stoppingAgent = null;
             while ((request = in.readLine()) != null) {
                 
             
@@ -76,6 +77,9 @@ public class TcpServer {
                         handleMetric(data); 
                         UUID uuid = UUID.fromString((String) data.get("id"));
                         String command = pendingComands.remove(uuid);
+                        if ("STOP_AGENT".equals(command)) {
+                            stoppingAgent = uuid;
+                        }
                         lastSeen.put(uuid, System.currentTimeMillis());
                         out.write(command == null ? "OK" : command);
                         out.newLine();
@@ -85,6 +89,14 @@ public class TcpServer {
                         handleRegister(data);
                         LOG.info("Успешное добавление компьютера");
                         break;
+                    case "AGENT_STOPPED":
+                        if (stoppingAgent != null) {
+                            LOG.info("Агент подтвердил остановку: " + stoppingAgent);
+                            deleteComputer(stoppingAgent);
+                            return;
+                        }
+                        break;
+
                 }
 
                 LOG.fine("Сервер успешно обработал клиента");
@@ -117,6 +129,19 @@ public class TcpServer {
         }catch(SQLException e){
             LOG.log(Level.SEVERE, "Ошибка при добавлении компьютера", e);
         }
+    }
+
+    public boolean deleteComputer(UUID uuid) {
+        if (managerBd.deleteComputer(uuid)) {
+            computers.remove(uuid);
+            latestMetrics.remove(uuid);
+            pendingComands.remove(uuid);
+            lastSeen.remove(uuid);
+
+            return true;
+        }
+
+        return false;
     }
             
     public void stop(){
