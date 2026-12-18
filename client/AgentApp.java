@@ -2,7 +2,9 @@ package client;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.logging.ConsoleHandler;
 import java.util.logging.FileHandler;
+import java.util.logging.Handler;
 import java.util.logging.Logger;
 import java.util.logging.SimpleFormatter;
 import java.util.logging.Level;
@@ -20,6 +22,11 @@ public class AgentApp {
     
     private static void configureLogging(){
         try{
+        for (Handler handler : Logger.getLogger("").getHandlers()) {
+            if (handler instanceof ConsoleHandler) {
+                handler.setEncoding("UTF-8");
+            }
+        }
             Files.createDirectories(Path.of("logs"));
             FileHandler file = new FileHandler("logs/agent-%g.log", 1_000_000, 3, true);
             file.setEncoding("UTF-8");

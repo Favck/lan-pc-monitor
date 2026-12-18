@@ -7,6 +7,7 @@ import java.io.InputStreamReader;
 import java.io.OutputStreamWriter;
 import java.net.ServerSocket;
 import java.net.Socket;
+import java.net.SocketException;
 import java.sql.SQLException;
 import java.util.Map;
 import java.util.UUID;
@@ -88,11 +89,11 @@ public class TcpServer {
 
                 LOG.fine("Сервер успешно обработал клиента");
             }catch(Exception e){
-                // out.write("ERROR");
                 LOG.log(Level.SEVERE, "Ошибка при чтении метрик.", e);
             }
         }
-
+        }catch(SocketException e){
+            LOG.log(Level.FINE, "Соединение с клиентом прервано", e);
         }catch(IOException e){
             LOG.log(Level.SEVERE, "Ошибка сервера при работае с клиентом", e);
         }finally {
